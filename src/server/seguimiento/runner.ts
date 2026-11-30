@@ -157,7 +157,15 @@ async function tandaDeOrganizacion(organizationId: string, ahora: Date): Promise
     }
     const variables = countVariables(p.body) >= 1 ? [nombreParaPlantilla(c.nombre)] : [];
     try {
-      await sendTemplate({ organizationId, conversationId: c.conversationId, templateId: p.id, variables });
+      // 089 — Si responde a un seguimiento, contesta Valeria (puede agendar).
+      // A un prospecto le contesta una persona, como siempre (072).
+      await sendTemplate({
+        organizationId,
+        conversationId: c.conversationId,
+        templateId: p.id,
+        variables,
+        ia: c.prospecto ? "pausar" : "retomar",
+      });
       await registrar(organizationId, c.conversationId, decision.paso, ancla, p.id, true, null);
       resumen.enviadas++;
     } catch (err) {

@@ -420,6 +420,14 @@ export async function sendTemplate(input: {
   conversationId: string;
   templateId: string;
   variables?: string[];
+  /**
+   * 089 — Qué pasa con la IA del chat. `pausar` (por defecto, 081): la
+   * respuesta le llega a una persona. `retomar`: plantillas del seguimiento
+   * automático, que solo dicen «responde y seguimos por aquí»; la IA puede
+   * contestar sin saber el texto, así que se enciende si la pausa era solo
+   * por otra plantilla.
+   */
+  ia?: "pausar" | "retomar";
 }): Promise<{ messageId: string }> {
   const db = getDb();
 
@@ -578,7 +586,8 @@ export async function sendTemplate(input: {
   // sus propias respuestas. Si contestara al «sí» de un recordatorio o de un
   // seguimiento, lo haría sin saber a qué le dicen que sí. Se pausa y la
   // respuesta le llega a una persona. Solo si nadie la había tomado ya.
-  await pausarIaPorPlantilla(input.conversationId);
+  if ((input.ia ?? "pausar") === "retomar") await retomarIaTrasPlantilla(input.conversationId);
+  else await pausarIaPorPlantilla(input.conversationId);
 
   // 072 — El primer mensaje a un prospecto cuenta para el tope diario.
   if (row.contact.prospectList && !row.contact.firstContactAt) {
@@ -621,6 +630,26 @@ export async function pausarIaPorPlantilla(conversationId: string): Promise<bool
     )
     .returning({ id: schema.conversation.id });
   return pausadas.length > 0;
+}
+
+/**
+ * 089 — Tras una plantilla de seguimiento, la IA contesta. Si estaba pausada
+ * SOLO por una plantilla anterior (no por una persona ni porque la apagaron),
+ * se enciende de nuevo; si ya estaba encendida, queda igual.
+ */
+export async function retomarIaTrasPlantilla(conversationId: string): Promise<boolean> {
+  const retomadas = await getDb()
+    .update(schema.conversation)
+    .set({ aiEnabled: true, handoffAt: null, handoffReason: null, updatedAt: new Date() })
+    .where(
+      and(
+        eq(schema.conversation.id, conversationId),
+        eq(schema.conversation.aiEnabled, false),
+        eq(schema.conversation.handoffReason, "plantilla")
+      )
+    )
+    .returning({ id: schema.conversation.id });
+  return retomadas.length > 0;
 }
 
 /** 072 — Prospectos que recibieron su primer mensaje hoy (zona del negocio). */
