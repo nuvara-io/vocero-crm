@@ -31,6 +31,7 @@ type Datos = {
     filtroPerfil?: { modo: ModoFiltroPerfil };
     registro?: { url: string | null; codigo: string | null };
     horarioAgente?: HorarioAgente;
+    exigirCorreoAlAgendar?: boolean;
   };
   equipo: { userId: string; name: string }[];
   plantillas: { id: string; name: string; body: string }[];
@@ -80,6 +81,7 @@ export function SeguimientoClient() {
   return (
     <div className="max-w-2xl space-y-6">
       <HorarioDelAgente datos={datos} onGuardado={cargar} />
+      <CorreoAlAgendar datos={datos} onGuardado={cargar} />
       <Reparto datos={datos} onGuardado={cargar} />
       <FiltroPerfil datos={datos} onGuardado={cargar} />
       <EnlaceRegistro datos={datos} onGuardado={cargar} />
@@ -794,6 +796,37 @@ function HorarioDelAgente({ datos, onGuardado }: { datos: Datos; onGuardado: () 
           </Button>
           {estado && <span className="text-xs text-text-3">{estado}</span>}
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** 091 — El agente no reserva sin el correo: con él, Google manda la invitación. */
+function CorreoAlAgendar({ datos, onGuardado }: { datos: Datos; onGuardado: () => Promise<void> }) {
+  const [activo, setActivo] = useState(datos.ajustes.exigirCorreoAlAgendar === true);
+  const [estado, setEstado] = useState<string | null>(null);
+
+  async function cambiar(v: boolean) {
+    setActivo(v);
+    const e = await guardar({ exigirCorreoAlAgendar: v });
+    setEstado(e ?? "Guardado.");
+    if (e) setActivo(!v);
+    else await onGuardado();
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Correo para agendar</CardTitle>
+        <CardDescription>
+          El agente no reserva la demo hasta que el cliente escriba su correo en el chat. Con el correo, Google le
+          manda la invitación con el enlace de la reunión.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex items-center gap-3 text-sm">
+        <Switch checked={activo} onCheckedChange={(v) => void cambiar(v)} label="Pedir el correo antes de agendar" />
+        <span>{activo ? "Pide el correo antes de agendar" : "Agenda sin pedir correo"}</span>
+        {estado && <span className="text-xs text-text-3">{estado}</span>}
       </CardContent>
     </Card>
   );

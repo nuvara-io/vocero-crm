@@ -37,6 +37,8 @@ export type AjustesCrm = {
   registro: AjustesRegistro;
   /** 090 — Horario en que contesta el equipo y el agente calla. */
   horarioAgente: HorarioAgente;
+  /** 091 — El agente no reserva una demo sin el correo del cliente. */
+  exigirCorreoAlAgendar: boolean;
 };
 
 export type { AjustesNoAsistio };
@@ -59,6 +61,7 @@ export const AJUSTES_CRM_POR_DEFECTO: AjustesCrm = {
   filtroPerfil: { modo: "apagado" },
   registro: REGISTRO_POR_DEFECTO,
   horarioAgente: HORARIO_AGENTE_POR_DEFECTO,
+  exigirCorreoAlAgendar: false,
 };
 
 function parse(metadata: string | null): Record<string, unknown> {
@@ -92,6 +95,7 @@ export function normalizar(raw: unknown): AjustesCrm {
     filtroPerfil: normalizarFiltroPerfil(r.filtroPerfil),
     registro: normalizarRegistro(r.registro),
     horarioAgente: normalizarHorarioAgente(r.horarioAgente),
+    exigirCorreoAlAgendar: r.exigirCorreoAlAgendar === true,
   };
 }
 

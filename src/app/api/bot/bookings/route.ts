@@ -2,7 +2,11 @@ import { z } from "zod";
 import { apiError, parseBody } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { agendaDisabledResponse, agendaEnabled } from "@/server/agenda/flag";
+import { ajustesCrm } from "@/server/crm-ajustes";
+import { getOffers } from "@/server/agenda/offers";
 import {
+  BookingError,
+  correoDelCliente,
   createSessionBooking,
   rescheduleForConversation,
 } from "@/server/agenda/service";
@@ -42,6 +46,19 @@ export async function POST(req: Request) {
   if (!body.ok) return body.response;
 
   try {
+    // 091 — Sin correo no se reserva: con él, Google le manda la invitación.
+    // El horario sigue ofrecido, así que basta con reservarlo cuando llegue.
+    if (
+      (await ajustesCrm(gate.organizationId)).exigirCorreoAlAgendar &&
+      !(await correoDelCliente(gate.organizationId, body.data.conversationId))
+    ) {
+      throw new BookingError(
+        "email_required",
+        "Aún no se reserva: falta el correo del cliente. Pídeselo en una línea («¿A qué correo te envío la invitación?») " +
+          "y, cuando lo escriba, reserva este mismo horario. No le ofrezcas otros horarios.",
+        await getOffers(gate.organizationId, body.data.conversationId)
+      );
+    }
     const result = await createSessionBooking({
       organizationId: gate.organizationId,
       conversationId: body.data.conversationId,

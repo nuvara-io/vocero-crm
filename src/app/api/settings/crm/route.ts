@@ -95,6 +95,8 @@ const putSchema = z.object({
     })
     .refine((h) => h.desde < h.hasta, { message: "La hora de inicio va antes que la de fin" })
     .optional(),
+  /** 091 — el agente pide el correo antes de reservar. */
+  exigirCorreoAlAgendar: z.boolean().optional(),
   /** 073 — recuperación de quien no asistió a la demo. */
   noAsistio: z
     .object({

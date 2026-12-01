@@ -50,6 +50,10 @@ describe("códigos de estado", () => {
     expect(bookingErrorStatus("slot_not_offered")).toBe(409);
   });
 
+  it("091 — falta el correo es 409: el horario sigue en pie y se reserva al llegar el correo", () => {
+    expect(bookingErrorStatus("email_required")).toBe(409);
+  });
+
   it("no encontrado es 404 y payload inválido 422", () => {
     expect(bookingErrorStatus("not_found")).toBe(404);
     expect(bookingErrorStatus("invalid")).toBe(422);

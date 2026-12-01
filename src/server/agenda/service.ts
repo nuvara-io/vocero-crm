@@ -43,6 +43,7 @@ import { publish } from "@/server/events/bus";
  */
 
 export type BookingErrorCode =
+  | "email_required"
   | "slot_taken"
   | "slot_not_offered"
   | "not_found"
@@ -572,14 +573,19 @@ async function correoDelChat(booking: BookingRow): Promise<string | null> {
   if (!booking.conversationId) return null;
   // Best-effort: sin correo la cita igual se crea, solo que sin invitado.
   try {
-    return ultimoCorreo((await textosDelCliente(booking.organizationId, booking.conversationId)).map((f) => f.text));
+    return await correoDelCliente(booking.organizationId, booking.conversationId);
   } catch {
     return null;
   }
 }
 
-async function textosDelCliente(organizationId: string, conversationId: string) {
-  return await getDb()
+/**
+ * 091 — El correo del cliente de una conversación: el último que escribió en
+ * el chat o, si no, el que el agente anotó en la ficha («correo»/«email»).
+ */
+export async function correoDelCliente(organizationId: string, conversationId: string): Promise<string | null> {
+  const db = getDb();
+  const filas = await db
     .select({ text: schema.message.text })
     .from(schema.message)
     .where(
@@ -592,6 +598,16 @@ async function textosDelCliente(organizationId: string, conversationId: string) 
     )
     .orderBy(desc(schema.message.createdAt))
     .limit(40);
+  const delChat = ultimoCorreo(filas.map((f) => f.text));
+  if (delChat) return delChat;
+  const [c] = await db
+    .select({ ficha: schema.contact.ficha })
+    .from(schema.conversation)
+    .innerJoin(schema.contact, eq(schema.contact.id, schema.conversation.contactId))
+    .where(scoped(schema.conversation.organizationId, organizationId, eq(schema.conversation.id, conversationId)))
+    .limit(1);
+  const f = (c?.ficha ?? {}) as Record<string, unknown>;
+  return ultimoCorreo([String(f.correo ?? ""), String(f.email ?? "")]);
 }
 
 async function persistDelivery(
