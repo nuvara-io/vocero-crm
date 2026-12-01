@@ -17,6 +17,7 @@ import type {
 } from "@/lib/crm-reglas";
 import { SeguimientoEtapas, secuenciasRecomendadas } from "@/components/settings/seguimiento-etapas";
 import type { ModoFiltroPerfil } from "@/lib/perfil";
+import { HORARIO_AGENTE_POR_DEFECTO, type HorarioAgente } from "@/lib/horario-agente";
 import { cn } from "@/lib/utils";
 
 type Datos = {
@@ -29,6 +30,7 @@ type Datos = {
     recordatorio?: AjustesRecordatorio;
     filtroPerfil?: { modo: ModoFiltroPerfil };
     registro?: { url: string | null; codigo: string | null };
+    horarioAgente?: HorarioAgente;
   };
   equipo: { userId: string; name: string }[];
   plantillas: { id: string; name: string; body: string }[];
@@ -77,6 +79,7 @@ export function SeguimientoClient() {
 
   return (
     <div className="max-w-2xl space-y-6">
+      <HorarioDelAgente datos={datos} onGuardado={cargar} />
       <Reparto datos={datos} onGuardado={cargar} />
       <FiltroPerfil datos={datos} onGuardado={cargar} />
       <EnlaceRegistro datos={datos} onGuardado={cargar} />
@@ -705,6 +708,86 @@ function EnlaceRegistro({ datos, onGuardado }: { datos: Datos; onGuardado: () =>
           />
         </div>
         {ejemplo && <p className="break-all text-xs text-text-3">Así queda: {ejemplo}</p>}
+        <div className="flex items-center gap-3">
+          <Button size="sm" onClick={() => void enviar()}>
+            Guardar
+          </Button>
+          {estado && <span className="text-xs text-text-3">{estado}</span>}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+const DIAS_SEMANA = [
+  { d: 1, n: "Lun" },
+  { d: 2, n: "Mar" },
+  { d: 3, n: "Mié" },
+  { d: 4, n: "Jue" },
+  { d: 5, n: "Vie" },
+  { d: 6, n: "Sáb" },
+  { d: 0, n: "Dom" },
+];
+
+/**
+ * 090 — En horario del equipo contesta una persona y el agente no toma los
+ * mensajes. Fuera de él (noches, fines de semana, festivos) contesta el agente.
+ */
+function HorarioDelAgente({ datos, onGuardado }: { datos: Datos; onGuardado: () => Promise<void> }) {
+  const h = datos.ajustes.horarioAgente ?? HORARIO_AGENTE_POR_DEFECTO;
+  const [enabled, setEnabled] = useState(h.enabled);
+  const [dias, setDias] = useState<number[]>(h.dias);
+  const [desde, setDesde] = useState(h.desde);
+  const [hasta, setHasta] = useState(h.hasta);
+  const [estado, setEstado] = useState<string | null>(null);
+
+  async function enviar() {
+    if (enabled && dias.length === 0) return setEstado("Elige al menos un día.");
+    if (desde >= hasta) return setEstado("La hora de inicio va antes que la de fin.");
+    const e = await guardar({ horarioAgente: { enabled, dias, desde, hasta } });
+    setEstado(e ?? "Guardado.");
+    if (!e) await onGuardado();
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Horario del equipo</CardTitle>
+        <CardDescription>
+          En este horario contesta una persona y el agente no responde: los mensajes quedan en «Por contestar». Fuera de
+          él (noches, fines de semana, festivos y días cerrados de la agenda) contesta el agente.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <label className="flex items-center gap-2 text-sm">
+          <Switch checked={enabled} onCheckedChange={setEnabled} label="Usar horario del equipo" />
+          <span>{enabled ? "El agente calla en este horario" : "El agente contesta a toda hora"}</span>
+        </label>
+        <div className="flex flex-wrap gap-1.5">
+          {DIAS_SEMANA.map(({ d, n }) => {
+            const activo = dias.includes(d);
+            return (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={activo}
+                onClick={() => setDias((v) => (activo ? v.filter((x) => x !== d) : [...v, d].sort()))}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-[12.5px] font-semibold transition-colors",
+                  activo ? "border-brand bg-brand-tint text-brand-text" : "border-border-strong hover:bg-accent"
+                )}
+              >
+                {n}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex items-center gap-2 text-sm">
+          <Label htmlFor="horario-desde">De</Label>
+          <Input id="horario-desde" type="time" value={desde} onChange={(e) => setDesde(e.target.value)} className="w-32" />
+          <Label htmlFor="horario-hasta">a</Label>
+          <Input id="horario-hasta" type="time" value={hasta} onChange={(e) => setHasta(e.target.value)} className="w-32" />
+        </div>
         <div className="flex items-center gap-3">
           <Button size="sm" onClick={() => void enviar()}>
             Guardar

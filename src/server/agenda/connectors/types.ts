@@ -29,6 +29,8 @@ export type MeetingRequest = {
   /** Zona IANA del negocio: el proveedor la usa para mostrarla a los suyos. */
   timezone: string;
   notes?: string;
+  /** 090 — Correo del cliente: Google lo invita y le manda el evento. */
+  attendeeEmail?: string;
 };
 
 export type MeetingResult = {

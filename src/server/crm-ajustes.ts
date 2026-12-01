@@ -13,6 +13,7 @@ import {
 } from "@/lib/crm-reglas";
 import type { ModoFiltroPerfil } from "@/lib/perfil";
 import { normalizarRegistro, REGISTRO_POR_DEFECTO, type AjustesRegistro } from "@/lib/enlace-registro";
+import { HORARIO_AGENTE_POR_DEFECTO, normalizarHorarioAgente, type HorarioAgente } from "@/lib/horario-agente";
 
 /**
  * 071 — Ajustes del CRM que no merecen tabla propia: viven en
@@ -34,6 +35,8 @@ export type AjustesCrm = {
   filtroPerfil: { modo: ModoFiltroPerfil };
   /** 080 — Enlace de registro personal por lead (cruce con la plataforma). */
   registro: AjustesRegistro;
+  /** 090 — Horario en que contesta el equipo y el agente calla. */
+  horarioAgente: HorarioAgente;
 };
 
 export type { AjustesNoAsistio };
@@ -55,6 +58,7 @@ export const AJUSTES_CRM_POR_DEFECTO: AjustesCrm = {
   recordatorio: RECORDATORIO_POR_DEFECTO,
   filtroPerfil: { modo: "apagado" },
   registro: REGISTRO_POR_DEFECTO,
+  horarioAgente: HORARIO_AGENTE_POR_DEFECTO,
 };
 
 function parse(metadata: string | null): Record<string, unknown> {
@@ -87,6 +91,7 @@ export function normalizar(raw: unknown): AjustesCrm {
     recordatorio: normalizarRecordatorio(r.recordatorio),
     filtroPerfil: normalizarFiltroPerfil(r.filtroPerfil),
     registro: normalizarRegistro(r.registro),
+    horarioAgente: normalizarHorarioAgente(r.horarioAgente),
   };
 }
 

@@ -177,12 +177,14 @@ export const googleConnector: AgendaConnector<GoogleCreds> = {
 
     const created = (await googleFetch(
       creds,
-      `${eventsPath(creds)}?conferenceDataVersion=1`,
+      // 090 — Con invitado, Google le manda el correo con el evento y el Meet.
+      `${eventsPath(creds)}?conferenceDataVersion=1${req.attendeeEmail ? "&sendUpdates=all" : ""}`,
       {
         method: "POST",
         body: JSON.stringify({
           summary: req.topic,
           description: req.notes ?? undefined,
+          ...(req.attendeeEmail ? { attendees: [{ email: req.attendeeEmail }] } : {}),
           start: { dateTime: req.startUtc, timeZone: "UTC" },
           end: { dateTime: endUtc, timeZone: "UTC" },
           conferenceData: {
@@ -231,7 +233,8 @@ export const googleConnector: AgendaConnector<GoogleCreds> = {
     const endUtc = new Date(
       Date.parse(req.startUtc) + req.durationMinutes * 60_000
     ).toISOString();
-    await googleFetch(creds, eventsPath(creds, `/${encodeURIComponent(externalId)}`), {
+    // 090 — Si el evento tiene invitado, Google le avisa del cambio de hora.
+    await googleFetch(creds, eventsPath(creds, `/${encodeURIComponent(externalId)}?sendUpdates=all`), {
       method: "PATCH",
       body: JSON.stringify({
         start: { dateTime: req.startUtc, timeZone: "UTC" },

@@ -1,8 +1,9 @@
-import { and, asc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
 import { labelInTz } from "@/lib/time/slots";
+import { ultimoCorreo } from "@/lib/correo-en-texto";
 import { CONNECTOR_META, type ConnectorId } from "@/lib/agenda-connectors";
 import {
   computeAvailability,
@@ -535,6 +536,7 @@ async function deliverMeeting(
             durationMinutes: booking.durationMinutes,
             timezone: settings.timezone,
             notes: booking.notes ?? undefined,
+            attendeeEmail: (await correoDelChat(booking)) ?? undefined,
           });
 
     return await persistDelivery(booking.id, {
@@ -563,6 +565,33 @@ async function deliverMeeting(
       linkPending: true,
     });
   }
+}
+
+/** 090 — El último correo que el cliente escribió en el chat de la cita. */
+async function correoDelChat(booking: BookingRow): Promise<string | null> {
+  if (!booking.conversationId) return null;
+  // Best-effort: sin correo la cita igual se crea, solo que sin invitado.
+  try {
+    return ultimoCorreo((await textosDelCliente(booking.organizationId, booking.conversationId)).map((f) => f.text));
+  } catch {
+    return null;
+  }
+}
+
+async function textosDelCliente(organizationId: string, conversationId: string) {
+  return await getDb()
+    .select({ text: schema.message.text })
+    .from(schema.message)
+    .where(
+      scoped(
+        schema.message.organizationId,
+        organizationId,
+        eq(schema.message.conversationId, conversationId),
+        eq(schema.message.direction, "in")
+      )
+    )
+    .orderBy(desc(schema.message.createdAt))
+    .limit(40);
 }
 
 async function persistDelivery(

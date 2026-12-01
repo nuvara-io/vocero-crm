@@ -85,6 +85,16 @@ const putSchema = z.object({
       plantilla: z.string().min(1).nullable(),
     })
     .optional(),
+  /** 090 — horario del equipo: el agente calla mientras atiende una persona. */
+  horarioAgente: z
+    .object({
+      enabled: z.boolean(),
+      dias: z.array(z.number().int().min(0).max(6)).max(7),
+      desde: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      hasta: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    })
+    .refine((h) => h.desde < h.hasta, { message: "La hora de inicio va antes que la de fin" })
+    .optional(),
   /** 073 — recuperación de quien no asistió a la demo. */
   noAsistio: z
     .object({

@@ -2,6 +2,10 @@ import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { encolarDespacho } from "@/server/dispatch/outbox";
 import { iniciarWorker, programarTanda } from "@/server/dispatch/worker";
+import { diasCerrados } from "@/lib/festivos";
+import { atiendeElEquipo, relojEn } from "@/lib/horario-agente";
+import { getSettings } from "@/server/agenda/settings";
+import { ajustesCrm } from "@/server/crm-ajustes";
 
 /**
  * 021 — El enganche de la ingesta: un mensaje entrante real ya está en la
@@ -52,6 +56,10 @@ export async function despacharAlCerebro(
       .limit(1);
     if (!perfil?.enabled) return;
 
+    // 090 — En horario del equipo contesta una persona: el mensaje queda en la
+    // bandeja («Por contestar») y el agente no lo toma.
+    if (await enHorarioDelEquipo(organizationId)) return;
+
     // 025 — El despacho anota qué entrante lo provoca: es lo que le debe al
     // cerebro, aunque después la conversación tenga una respuesta.
     const { notBefore } = await encolarDespacho({
@@ -65,4 +73,17 @@ export async function despacharAlCerebro(
   } catch (err) {
     console.error("[despacho] no se pudo encolar el turno:", err);
   }
+}
+
+/**
+ * 090 — ¿Le toca a una persona contestar ahora? Festivos y fechas cerradas de
+ * la agenda cuentan como fuera de horario: ese día contesta el agente.
+ */
+export async function enHorarioDelEquipo(organizationId: string, ahora = new Date()): Promise<boolean> {
+  const { horarioAgente } = await ajustesCrm(organizationId);
+  if (!horarioAgente.enabled) return false;
+  const agenda = await getSettings(organizationId);
+  const hoy = relojEn(ahora, agenda.timezone).fecha;
+  const cerrados = diasCerrados(hoy, hoy, { pais: agenda.holidayCountry, cerradas: agenda.closedDates });
+  return atiendeElEquipo(horarioAgente, ahora, agenda.timezone, cerrados);
 }
