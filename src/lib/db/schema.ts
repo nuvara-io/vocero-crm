@@ -437,6 +437,11 @@ export const conversation = pgTable(
      */
     channelThreadRef: text("channel_thread_ref"),
     aiEnabled: boolean("ai_enabled").notNull().default(true),
+    /**
+     * 093 — Una persona marcó «No requiere respuesta»: lo que entró antes de
+     * esto (un «gracias», un «ok») ya no cuenta como «Contestar ahora».
+     */
+    attendedAt: timestamp("attended_at"),
     handoffAt: timestamp("handoff_at"),
     handoffReason: text("handoff_reason", {
       // 008: manual_reply = el dueño respondió desde la app del teléfono.

@@ -53,6 +53,12 @@ export type ConversationDto = {
   perfil: { estado: "sospecha" | "fuera" | "ok" | null; motivo: string | null } | null;
   /** 083 — Próxima demo y lo que quedó por hacer, para la vista «Hoy». */
   agenda?: AgendaDeChat | null;
+  /** 093 — Una persona marcó que lo último que entró no pide respuesta. */
+  attendedAt?: string | null;
+  /** 093 — Vino de una lista de prospección (no de un anuncio ni del sitio). */
+  prospecto?: boolean;
+  /** 093 — Lo próximo que mandará el seguimiento automático (lo pone la Bandeja). */
+  auto?: { plantilla: string; cuando: string; accion: string } | null;
 };
 
 /** 018 — De qué anuncio llegó un contacto, como lo ve la bandeja. */

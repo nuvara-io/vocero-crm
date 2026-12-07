@@ -1,3 +1,4 @@
+import { esCortesia } from "@/lib/cortesia";
 /**
  * 052 — El filtro «Por vencer» de la bandeja y el aviso «Vence en…» de la
  * fila. Puros, para probarlos sin navegador. («Sin responder» se quitó en la
@@ -72,13 +73,16 @@ export type VistaBandeja =
   | "clientes"
   | "cerrados"
   /** 078 — Chats que el filtro cree fuera de perfil, para decidir de una. */
-  | "revisar_perfil";
+  | "revisar_perfil"
+  /** 093 — Los de una lista de prospección: su propio ritmo, fuera de «Hoy». */
+  | "prospeccion";
 
 /** 083 — Las pestañas: «Hoy» manda; las vistas viejas siguen para los filtros. */
 export const VISTAS_BANDEJA: { id: VistaBandeja; label: string }[] = [
   { id: "hoy", label: "Hoy" },
   { id: "etapa", label: "Por etapa" },
   { id: "clientes", label: "Clientes" },
+  { id: "prospeccion", label: "Prospección" },
   { id: "cerrados", label: "Cerrados" },
   { id: "revisar_perfil", label: "¿Fuera de perfil?" },
 ];
@@ -90,6 +94,8 @@ type ParaVista = {
   archivedAt: string | null;
   /** 078 */
   perfil?: { estado: "sospecha" | "fuera" | "ok" | null; motivo: string | null } | null;
+  /** 093 */
+  prospecto?: boolean;
 };
 
 const clave = (s: string | null) =>
@@ -119,8 +125,9 @@ export function enVista(c: ParaVista, vista: VistaBandeja): boolean {
       // El grupo exacto lo decide `grupoHoy`; aquí basta con lo abierto.
       return !esCerrado(c);
     case "etapa":
-      // Los clientes tienen su pestaña: aquí va el embudo.
-      return !esCerrado(c) && !esCliente(c);
+      // Los clientes tienen su pestaña: aquí va el embudo. 093: y los
+      // prospectos que no han respondido, la suya.
+      return !esCerrado(c) && !esCliente(c) && !(c.prospecto && c.lastDirection !== "in");
     case "todas":
       return !esCerrado(c);
     case "cerrados":
@@ -135,6 +142,8 @@ export function enVista(c: ParaVista, vista: VistaBandeja): boolean {
       return esCliente(c);
     case "revisar_perfil":
       return !esCerrado(c) && c.perfil?.estado === "sospecha";
+    case "prospeccion":
+      return !esCerrado(c) && Boolean(c.prospecto);
   }
 }
 
@@ -189,14 +198,27 @@ export const DIAS_RECONTACTAR = 2;
 
 const ETAPAS_ACTIVAS = ["activado", "activo", "cliente"];
 
-type ParaEstado = ParaVista & { lastMessageAt: string | null };
+type ParaEstado = ParaVista & {
+  lastMessageAt: string | null;
+  /** 093 — Para no llamar «Por contestar» a un «gracias» o a algo ya atendido. */
+  preview?: string | null;
+  lastInboundAt?: string | null;
+  attendedAt?: string | null;
+};
+
+/** 093 — Habló último y pide respuesta: no es una cortesía ni algo marcado como atendido. */
+function pideContestar(c: ParaEstado): boolean {
+  if (c.lastDirection !== "in") return false;
+  if (c.attendedAt && c.lastInboundAt && Date.parse(c.lastInboundAt) <= Date.parse(c.attendedAt)) return false;
+  return !esCortesia(c.preview);
+}
 
 export function estadoDeChat(c: ParaEstado, ahora: Date): EstadoChat {
   if (esCerrado(c)) return "cerrado";
   const etapa = clave(c.stageName);
   if (ETAPAS_ACTIVAS.includes(etapa)) return "activo";
   if (esCliente(c)) return "registrado";
-  if (c.lastDirection === "in") return "por_contestar";
+  if (pideContestar(c)) return "por_contestar";
   if (etapa === "no asistio" || pideSeguimiento(c, DIAS_RECONTACTAR, ahora)) return "recontactar";
   if (esDemo(c)) return "en_demo";
   return "esperando";
@@ -210,4 +232,14 @@ export function esEtapaPorDecidir(nombre: string | null): boolean {
 /** ¿Esta etapa es la de «Activado»? (sin importar tildes ni mayúsculas). */
 export function esEtapaActivado(nombre: string | null): boolean {
   return ETAPAS_ACTIVAS.includes(clave(nombre));
+}
+
+/** 093 — Las etapas de prospección (permiso, prospecto) no aplican a quien llegó por un anuncio. */
+export function etapasVisibles<T extends { id: string; name: string }>(
+  stages: T[],
+  actual: string | null,
+  prospecto: boolean
+): T[] {
+  const deProspeccion = (n: string) => /prospect|permiso/i.test(n.normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+  return stages.filter((s) => prospecto || s.id === actual || !deProspeccion(s.name));
 }

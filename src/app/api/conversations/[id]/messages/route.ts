@@ -1,3 +1,4 @@
+import { asignarSiNoTiene } from "@/server/leads/autoasignar";
 import {
   MAX_TEXT_CHARS_ANY_CHANNEL,
   TEXT_TOO_LONG_ANY_CHANNEL,
@@ -129,6 +130,7 @@ export const POST = withAuth(async (session, req: Request, ctx: Params) => {
               contacts: data.contacts,
               replyToMessageId: data.replyToMessageId,
             });
+    await asignarSiNoTiene(session.organizationId, id, session.userId);
     return Response.json({ messageId: result.messageId });
   } catch (err) {
     if (err instanceof SendError) {

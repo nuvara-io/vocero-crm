@@ -1,3 +1,4 @@
+import { asignarSiNoTiene } from "@/server/leads/autoasignar";
 import { z } from "zod";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import { SendError } from "@/server/inbox/send";
@@ -32,6 +33,7 @@ export const POST = withAuth(async (session, req: Request, ctx: Params) => {
         body.data.variables ??
         (body.data.variable === undefined ? undefined : [body.data.variable]),
     });
+    await asignarSiNoTiene(session.organizationId, id, session.userId);
     return Response.json({ messageId: result.messageId });
   } catch (err) {
     if (err instanceof TemplateError) {

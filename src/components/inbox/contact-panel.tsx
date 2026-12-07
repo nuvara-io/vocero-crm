@@ -40,7 +40,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { FichaPanel } from "@/components/ficha-panel";
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
 import { aplicarLote, nombreCorto, useEquipo } from "@/lib/equipo";
-import { esEtapaActivado, esEtapaPorDecidir, estadoDeChat } from "@/lib/filtros-bandeja";
+import { esEtapaActivado, esEtapaPorDecidir, estadoDeChat, etapasVisibles } from "@/lib/filtros-bandeja";
 import { formatMoneyCents } from "@/lib/money";
 import { ActivarDialog } from "./activar-dialog";
 import { EstadoChip } from "./estado-chip";
@@ -251,7 +251,6 @@ export function ContactPanel({
     setSavingNotes(false);
   }
 
-  const currentIndex = stages.findIndex((s) => s.id === currentStageId);
 
   return (
     <div className="flex h-full flex-col">
@@ -287,6 +286,26 @@ export function ContactPanel({
               <EstadoChip estado={estadoDeChat(conversation, new Date())} className="mt-1.5" />
             </div>
           </div>
+
+          {/* 093 — La etapa, arriba y en un selector: antes era una lista de 15
+              pasos a media página. Las de prospección solo salen para prospectos. */}
+          {stages.length > 0 && leadId && (
+            <label className="mt-3 block">
+              <span className="kicker mb-1 block text-text-3">Etapa</span>
+              <SelectNativo
+                tamano="sm"
+                value={currentStageId ?? ""}
+                onChange={(e) => void moveToStage(e.target.value)}
+                aria-label="Etapa del lead"
+              >
+                {etapasVisibles(stages, currentStageId, Boolean(conversation.prospecto)).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </SelectNativo>
+            </label>
+          )}
 
           {conversation.handoffAt && (
             <div className="mt-3 rounded-md border border-warning-soft bg-warning-tint p-3">
@@ -388,12 +407,11 @@ export function ContactPanel({
             ) : null}
           </div>
 
-          {anuncio && (
-            <div className="mt-3">
-              <AnuncioOrigen anuncio={anuncio} />
-            </div>
-          )}
         </section>
+
+        {/* Ficha: lo que se SABE del lead. 093: va justo después del contacto, antes de Notas —lo que alguien
+            OPINA— porque es lo que se consulta a mitad de una conversación. */}
+        <FichaPanel ficha={ficha} onSave={saveFicha} />
 
         {/* 078 — El filtro cree que no es cliente: decide con un clic. */}
         {conversation.perfil?.estado === "sospecha" && !conversation.archivedAt && (
@@ -594,55 +612,12 @@ export function ContactPanel({
           </section>
         )}
 
-        {/* Stepper de etapa */}
-        {stages.length > 0 && leadId && (
+        {/* 093 — De qué anuncio llegó: contexto, abajo; la fila de la Bandeja ya no lo repite. */}
+        {anuncio && (
           <section className="border-b p-4">
-            <p className="kicker mb-3">Etapa del pipeline</p>
-            <ol>
-              {stages.map((s, i) => {
-                const done = currentIndex >= 0 && i < currentIndex;
-                const current = s.id === currentStageId;
-                return (
-                  <li key={s.id} className="relative flex gap-3 pb-4 last:pb-0">
-                    {i < stages.length - 1 && (
-                      <span
-                        className={cn(
-                          "absolute left-[7px] top-4 h-full w-px",
-                          done ? "bg-brand" : "bg-border-strong"
-                        )}
-                      />
-                    )}
-                    <button
-                      onClick={() => void moveToStage(s.id)}
-                      aria-label={`Mover a ${s.name}`}
-                      className={cn(
-                        "relative z-10 mt-0.5 flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full transition-colors",
-                        done && "bg-brand text-brand-fg",
-                        current && "bg-brand ring-4 ring-brand-soft",
-                        !done && !current && "border border-border-strong bg-background hover:border-brand"
-                      )}
-                    >
-                      {done && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
-                    </button>
-                    <button
-                      onClick={() => void moveToStage(s.id)}
-                      className={cn(
-                        "text-left text-[13px]",
-                        current ? "font-[650] text-brand-text" : "text-text-2 hover:text-foreground"
-                      )}
-                    >
-                      {s.name}
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
+            <AnuncioOrigen anuncio={anuncio} />
           </section>
         )}
-
-        {/* Ficha: lo que se SABE del lead. Va antes de Notas —lo que alguien
-            OPINA— porque es lo que se consulta a mitad de una conversación. */}
-        <FichaPanel ficha={ficha} onSave={saveFicha} />
 
         {/* Notas */}
         <section className={cn("p-4", onDeleteConversation && "border-b")}>
@@ -707,3 +682,4 @@ export function ContactPanel({
     </div>
   );
 }
+

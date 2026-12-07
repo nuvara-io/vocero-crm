@@ -14,6 +14,8 @@ const patchSchema = z.object({
   aiEnabled: z.boolean().optional(),
   reactivate: z.boolean().optional(),
   markRead: z.boolean().optional(),
+  /** 093 — «No requiere respuesta» (o deshacerlo). */
+  atendido: z.boolean().optional(),
 });
 
 type Params = { params: Promise<{ id: string }> };

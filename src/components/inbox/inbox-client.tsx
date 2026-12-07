@@ -1,5 +1,6 @@
 "use client";
 
+import { CabeceraLead } from "./cabecera-lead";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ChevronLeft, PanelRight } from "lucide-react";
@@ -491,6 +492,12 @@ export function InboxClient({
                           // sería contestar una pregunta que nadie hizo.
                           CHANNEL_LABEL[selected.channel]}
                   </p>
+                  {/* 093 — Etapa, responsable y qué sigue, sin abrir el panel. */}
+                  <CabeceraLead
+                    conversation={selected}
+                    timezone={timezone}
+                    onCambio={() => void refetchConversations()}
+                  />
                 </div>
               </div>
               {!panelOpen && (

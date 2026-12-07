@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
-import { fichaEntries, fichaLabel, fichaValueText, parseFichaValue } from "@/lib/ficha";
+import { DATOS_CLAVE, claveDeDato, correoEnOtroCampo, fichaEntries, fichaLabel, fichaValueText, parseFichaValue } from "@/lib/ficha";
 import type { FichaDto, FichaValue } from "@/lib/types";
 
 /**
@@ -31,7 +32,11 @@ export function FichaPanel({
   const [valorNuevo, setValorNuevo] = useState("");
   const [guardando, setGuardando] = useState(false);
 
-  const entradas = fichaEntries(ficha);
+  // 093 — Los datos clave van arriba (aunque falten); el resto, debajo.
+  const claves = DATOS_CLAVE.map((d) => ({ ...d, enFicha: claveDeDato(ficha, d) }));
+  const usadas = new Set(claves.map((d) => d.enFicha).filter(Boolean) as string[]);
+  const entradas = fichaEntries(ficha).filter(([k]) => !usadas.has(k));
+  const correoSugerido = correoEnOtroCampo(ficha);
 
   async function guardar(patch: Record<string, FichaValue | null>) {
     setGuardando(true);
@@ -79,12 +84,70 @@ export function FichaPanel({
         )}
       </div>
 
-      {entradas.length === 0 && !agregando && (
-        <p className="text-xs leading-relaxed text-text-3">
-          Todavía vacía. Aquí aparece lo que tu agente va averiguando del lead
-          mientras conversa — y puedes escribirlo tú.
-        </p>
-      )}
+      {/* 093 — Lo que siempre hay que saber, en el mismo lugar. */}
+      <dl className="mb-2 space-y-1 rounded-md border bg-subtle p-2">
+        {claves.map((d) => {
+          const clave = d.enFicha ?? d.clave;
+          const valor = d.enFicha ? ficha[d.enFicha] : undefined;
+          return (
+            <div key={d.clave} className="flex items-center gap-2 text-xs">
+              <dt className="w-[42%] shrink-0 text-text-3">{d.label}</dt>
+              <dd className="flex min-w-0 flex-1 items-center gap-1">
+                {editando === clave ? (
+                  <>
+                    <Input
+                      autoFocus
+                      value={borrador}
+                      onChange={(e) => setBorrador(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void confirmarEdicion(clave);
+                        if (e.key === "Escape") setEditando(null);
+                      }}
+                      className="h-7 py-0 text-xs"
+                      aria-label={`Valor de ${d.label}`}
+                    />
+                    <button
+                      onClick={() => void confirmarEdicion(clave)}
+                      aria-label="Guardar"
+                      className="rounded p-1 text-text-3 hover:bg-accent hover:text-foreground"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    onClick={() => {
+                      setEditando(clave);
+                      setBorrador(valor === undefined ? "" : fichaValueText(valor));
+                    }}
+                    className={cn(
+                      "min-w-0 flex-1 truncate rounded px-1 py-0.5 text-left hover:bg-accent",
+                      valor === undefined && "text-text-3"
+                    )}
+                    aria-label={`Editar ${d.label}`}
+                  >
+                    {valor === undefined ? "Falta · agregar" : fichaValueText(valor)}
+                  </button>
+                )}
+              </dd>
+            </div>
+          );
+        })}
+        {correoSugerido && (
+          <div className="flex items-center gap-2 pt-1 text-[11px] text-text-2">
+            <span className="min-w-0 flex-1 truncate">
+              En la ficha aparece <b>{correoSugerido}</b>
+            </span>
+            <button
+              disabled={guardando}
+              onClick={() => void guardar({ correo: correoSugerido })}
+              className="shrink-0 rounded-full border border-border-strong px-2 py-px font-semibold hover:border-foreground"
+            >
+              Usar como correo
+            </button>
+          </div>
+        )}
+      </dl>
 
       {entradas.length > 0 && (
         <dl className="space-y-1.5">

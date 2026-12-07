@@ -1,3 +1,4 @@
+import { asignarSiNoTiene } from "@/server/leads/autoasignar";
 import { apiError, withAuth } from "@/lib/api";
 import { getConversation } from "@/server/inbox/queries";
 import { SendError, sendMediaMessage } from "@/server/inbox/send";
@@ -74,6 +75,7 @@ export const POST = withAuth(async (session, req: Request, ctx: Params) => {
       replyToMessageId,
       voz,
     });
+    await asignarSiNoTiene(session.organizationId, id, session.userId);
     return Response.json({ messageId: result.messageId }, { status: 201 });
   } catch (err) {
     if (err instanceof MediaValidationError) {

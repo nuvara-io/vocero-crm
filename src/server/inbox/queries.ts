@@ -116,6 +116,16 @@ export async function listConversations(
     order by b.next_step_on asc nulls first
     limit 1
   )`;
+  // 093 — La demo que ya pasó y nadie marcó (asistió / no asistió).
+  const pasadaSql = sql<string | null>`(
+    select b.id || '|' || to_char(b.scheduled_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from booking b
+    where b.organization_id = ${schema.conversation.organizationId}
+      and b.contact_id = ${schema.contact.id}
+      and b.kind = 'session' and b.status = 'agendada' and b.is_test = false
+      and b.scheduled_at <= now() - interval '1 hour'
+    order by b.scheduled_at desc
+    limit 1
+  )`;
   const timezone = agendaEnabled() ? (await getSettings(organizationId)).timezone : null;
 
   const rows = await db
@@ -131,6 +141,7 @@ export async function listConversations(
       lastDirection: lastDirectionSql,
       proxima: proximaSql,
       porHacer: porHacerSql,
+      pasada: pasadaSql,
       anuncio: anuncioDeLista,
     })
     .from(schema.conversation)
@@ -163,7 +174,7 @@ export async function listConversations(
           r.assigneeId && r.assigneeName ? { id: r.assigneeId, name: r.assigneeName } : null,
         lastDirection: r.lastDirection === "in" || r.lastDirection === "out" ? r.lastDirection : null,
       },
-      timezone ? agendaDeChat(r.proxima, r.porHacer, timezone) : null
+      timezone ? agendaDeChat(r.proxima, r.porHacer, timezone, r.pasada) : null
     )
   );
 }
@@ -172,16 +183,28 @@ export async function listConversations(
 export function agendaDeChat(
   proxima: string | null,
   porHacer: string | null,
-  timezone: string
+  timezone: string,
+  /** 093 — `bookingId|instante` de la demo pasada sin marcar. */
+  pasada: string | null = null
 ): AgendaDeChat | null {
   const [paso, fecha] = (porHacer ?? "").split("|");
   const pasoOk = (PASOS_DEMO as readonly string[]).includes(paso ?? "") ? (paso as PasoDemo) : null;
-  if (!proxima && !pasoOk) return null;
+  const [bookingId, cuando] = (pasada ?? "").split("|");
+  const pasadaOk = bookingId && cuando && !Number.isNaN(Date.parse(cuando)) ? { bookingId, cuando } : null;
+  if (!proxima && !pasoOk && !pasadaOk) return null;
   return {
     proxima: proxima
       ? { startUtc: proxima, dia: dayIsoInTz(new Date(proxima), timezone), hora: timeInTz(proxima, timezone) }
       : null,
     porHacer: pasoOk ? { paso: pasoOk, fecha: fecha || null } : null,
+    pasada: pasadaOk
+      ? {
+          bookingId: pasadaOk.bookingId,
+          startUtc: pasadaOk.cuando,
+          dia: dayIsoInTz(new Date(pasadaOk.cuando), timezone),
+          hora: timeInTz(pasadaOk.cuando, timezone),
+        }
+      : null,
   };
 }
 
@@ -310,6 +333,9 @@ export function serializeConversation(
     // 078
     perfil: contact.perfilEstado ? { estado: contact.perfilEstado, motivo: contact.perfilMotivo } : null,
     agenda,
+    // 093
+    attendedAt: c.attendedAt?.toISOString() ?? null,
+    prospecto: Boolean(contact.prospectList),
     ...lista,
   };
 }
@@ -317,7 +343,7 @@ export function serializeConversation(
 export async function updateConversation(
   organizationId: string,
   conversationId: string,
-  patch: { aiEnabled?: boolean; reactivate?: boolean; markRead?: boolean }
+  patch: { aiEnabled?: boolean; reactivate?: boolean; markRead?: boolean; atendido?: boolean }
 ) {
   const db = getDb();
   const set: Record<string, unknown> = { updatedAt: new Date() };
@@ -328,6 +354,11 @@ export async function updateConversation(
     set.aiEnabled = patch.aiEnabled ?? true;
   }
   if (patch.markRead) set.unreadCount = 0;
+  // 093 — «No requiere respuesta»: lo que entró hasta ahora no pide contestar.
+  if (patch.atendido !== undefined) {
+    set.attendedAt = patch.atendido ? new Date() : null;
+    if (patch.atendido) set.unreadCount = 0;
+  }
 
   const updated = await db
     .update(schema.conversation)

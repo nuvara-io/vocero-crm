@@ -40,11 +40,12 @@ describe("075 — vistas de la bandeja", () => {
       "Seguimiento",
     ]);
   });
-  it("083 — las pestañas son Hoy, Por etapa, Clientes y Cerrados", () => {
+  it("083/093 — las pestañas son Hoy, Por etapa, Clientes, Prospección y Cerrados", () => {
     expect(VISTAS_BANDEJA.map((v) => v.id).filter((v) => v !== "revisar_perfil")).toEqual([
       "hoy",
       "etapa",
       "clientes",
+      "prospeccion",
       "cerrados",
     ]);
   });

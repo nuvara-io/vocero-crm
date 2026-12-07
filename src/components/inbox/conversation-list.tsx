@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Check, CheckSquare, ChevronRight, Clock3, Inbox, SlidersHorizontal, Search, Sparkles, X } from "lucide-react";
+import { Check, CheckCheck, CheckSquare, ChevronRight, Clock3, Inbox, SlidersHorizontal, Search, Sparkles, UserCheck, UserX, X } from "lucide-react";
 import type { ConversationDto } from "@/lib/types";
 import { CHANNEL_LABEL, type Channel } from "@/lib/channels";
 import { ChannelBadge } from "@/components/channel-badge";
@@ -33,7 +33,7 @@ import { nombreCorto, useEquipo } from "@/lib/equipo";
 import { LoteBar } from "./lote-bar";
 import { EstadoChip } from "./estado-chip";
 import { MOTIVO_PERFIL_LABEL, type MotivoPerfil } from "@/lib/perfil";
-import { GRUPOS_HOY, detalleHoy, grupoHoy, type GrupoHoy } from "@/lib/bandeja-hoy";
+import { GRUPOS_HOY, detalleHoy, grupoHoy, textoAuto, type GrupoHoy } from "@/lib/bandeja-hoy";
 import { addDaysISO, dayIsoInTz } from "@/lib/time/slots";
 
 /**
@@ -149,6 +149,36 @@ export function ConversationList({
     };
   }, [menuFiltros]);
   const [stage, setStage] = useState<string>("all");
+  // 093 — Lo próximo del seguimiento automático (y lo programado), por chat:
+  // así se ve qué hace la máquina y qué le toca a una persona.
+  const [autos, setAutos] = useState<Map<string, NonNullable<ConversationDto["auto"]>>>(new Map());
+  const firmaLista = (conversationsProp ?? []).map((c) => c.id + (c.lastMessageAt ?? "")).join(",");
+  useEffect(() => {
+    let vivo = true;
+    void fetch("/api/envios?dias=14")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { envios?: { conversationId: string; cuando: string; accion: string; estado: string; plantilla: { nombre: string } | null }[] } | null) => {
+        if (!vivo || !d?.envios) return;
+        const m = new Map<string, NonNullable<ConversationDto["auto"]>>();
+        for (const e of [...d.envios].sort((a, b) => Date.parse(a.cuando) - Date.parse(b.cuando))) {
+          if (e.estado !== "pendiente" || m.has(e.conversationId)) continue;
+          m.set(e.conversationId, { plantilla: e.plantilla?.nombre ?? "", cuando: e.cuando, accion: e.accion });
+        }
+        setAutos(m);
+      })
+      .catch(() => null);
+    return () => {
+      vivo = false;
+    };
+  }, [firmaLista]);
+  // 093 — Acciones de la fila (marcar la demo, «No requiere respuesta»).
+  const [accionando, setAccionando] = useState<string | null>(null);
+  async function accionFila(id: string, url: string, body: unknown) {
+    setAccionando(id);
+    await fetch(url, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+    setAccionando(null);
+    onListaCambiada?.();
+  }
   const [inbox, setInbox] = useState<Channel | "all">("all");
   const inputRef = useRef<HTMLInputElement>(null);
   // 055 · D3 — Alt+J / Alt+K recorren la lista en el orden que se ve (con los
@@ -197,7 +227,11 @@ export function ConversationList({
   }, []);
 
   const loading = conversationsProp === null;
-  const conversations = conversationsProp ?? [];
+  const conversations = (conversationsProp ?? []).map((c) =>
+    autos.has(c.id) ? { ...c, auto: autos.get(c.id) ?? null } : c
+  );
+  // 093 — El número de la Bandeja es lo abierto, no el histórico.
+  const abiertas = conversations.filter((c) => enVista(c, "todas")).length;
   // Solo NOMBRE y TELÉFONO, como cualquier filtro de contactos. Antes también
   // miraba el preview, y como el agente nombra al dueño en sus propios
   // mensajes, buscar ese nombre devolvía media bandeja. Encima era una
@@ -274,8 +308,11 @@ export function ConversationList({
   const pestanas = VISTAS_BANDEJA.map((v) => ({
     id: v.id,
     label: v.label,
-    // En «Hoy» los dormidos no cuentan: el número es lo que toca atender.
-    count: v.id === "hoy" ? enHoy("hoy").filter((c) => grupoDe.get(c.id) !== "dormidos").length : enLaVista(v.id).length,
+    // En «Hoy» los dormidos y lo del automático no cuentan: el número es lo que toca atender.
+    count:
+      v.id === "hoy"
+        ? enHoy("hoy").filter((c) => !["dormidos", "automatico", "esperando"].includes(grupoDe.get(c.id) ?? "")).length
+        : enLaVista(v.id).length,
   }))
     // 078 — «¿Fuera de perfil?» solo aparece cuando hay algo que revisar.
     .filter((p) => p.id !== "revisar_perfil" || p.count > 0 || vista === "revisar_perfil");
@@ -337,12 +374,19 @@ export function ConversationList({
     const unread = c.unreadCount > 0;
     const active = selectedId === c.id;
     const grupo = grupoDe.get(c.id) ?? null;
-    const detalle = vista === "hoy" && grupo ? detalleHoy(c, grupo, hoy, ahora) : null;
+    const detalle =
+      vista === "hoy" && grupo
+        ? grupo === "automatico" && c.auto
+          ? { texto: textoAuto(c.auto, hoy, tz), urgente: false }
+          : detalleHoy(c, grupo, hoy, ahora)
+        : null;
+    // 093 — La etapa va en la fila (salvo que la etiqueta ya la diga).
+    const etapaEnFila = c.stageName && !(detalle?.texto ?? "").startsWith(c.stageName) ? c.stageName : null;
     const estado = estadoDeChat(c, ahora);
     const dias = diasDesde(c.lastMessageAt, ahora);
     const borrador = leerBorrador("responder", c.id);
     return (
-      <li key={c.id} className="relative border-b border-border">
+      <li key={c.id} className="group relative border-b border-border">
         <button
           onClick={() => (seleccionando ? alternar(c.id) : onSelect(c.id))}
           // 055 — Cuál está abierta, para Alt+J/K y los lectores de pantalla.
@@ -415,8 +459,15 @@ export function ConversationList({
                   className="shrink-0 px-1.5 py-px text-[10.5px]"
                 />
               ) : null}
-              {/* 087 — De qué pauta llegó, salvo que ya se esté filtrando por una. */}
-              {!pautaPuntual && <EtiquetaPauta anuncio={c.anuncio} origen={c.origen} className="max-w-[8.5rem]" />}
+              {/* 093 — La etapa en vez del anuncio (casi todos traen el mismo): el anuncio vive en el panel. */}
+              {etapaEnFila && (
+                <span className="max-w-[7.5rem] shrink-0 truncate rounded-full bg-subtle px-1.5 py-px text-[10.5px] font-medium text-text-2">
+                  {etapaEnFila}
+                </span>
+              )}
+              {vista === "prospeccion" && !pautaPuntual && (
+                <EtiquetaPauta anuncio={c.anuncio} origen={c.origen} className="max-w-[8.5rem]" />
+              )}
               {porVencer(c) && (
                 // 052 — Pasada la ventana, solo con plantilla: se avisa antes.
                 <span data-vence title={etiquetaVence(c.windowRemainingMs)} className="shrink-0 text-warning-text">
@@ -452,6 +503,44 @@ export function ConversationList({
             </span>
           </span>
         </button>
+        {/* 093 — Lo que se resuelve sin abrir el chat. */}
+        {!seleccionando && grupo === "resultado" && c.agenda?.pasada && (
+          <div className="flex items-center gap-1.5 pb-2 pl-[3.6rem] pr-4">
+            <span className="text-[11px] text-text-3">¿Asistió?</span>
+            <button
+              type="button"
+              disabled={accionando === c.id}
+              onClick={() => void accionFila(c.id, `/api/bookings/${c.agenda!.pasada!.bookingId}`, { action: "status", status: "realizada" })}
+              className={cn("flex items-center gap-1 rounded-full border border-success-soft bg-success-tint px-2 py-0.5 text-[11px] font-semibold text-success-text hover:brightness-95", FOCO_SEPARADO)}
+            >
+              <UserCheck className="h-3 w-3" strokeWidth={2} /> Sí, asistió
+            </button>
+            <button
+              type="button"
+              disabled={accionando === c.id}
+              onClick={() => void accionFila(c.id, `/api/bookings/${c.agenda!.pasada!.bookingId}`, { action: "status", status: "no_show" })}
+              className={cn("flex items-center gap-1 rounded-full border border-danger-soft bg-danger-tint px-2 py-0.5 text-[11px] font-semibold text-danger-text hover:brightness-95", FOCO_SEPARADO)}
+            >
+              <UserX className="h-3 w-3" strokeWidth={2} /> No asistió
+            </button>
+          </div>
+        )}
+        {!seleccionando && grupo === "contestar" && (
+          <button
+            type="button"
+            title="Lo último que escribió no pide respuesta: sale de «Contestar ahora» hasta que vuelva a escribir"
+            disabled={accionando === c.id}
+            onClick={() => void accionFila(c.id, `/api/conversations/${c.id}`, { atendido: true })}
+            className={cn(
+              // Visible al pasar el mouse, con el teclado y en el chat abierto; siempre en el árbol de accesibilidad.
+              "absolute bottom-1.5 right-3 flex items-center gap-1 rounded-full border border-border-strong bg-card px-2 py-0.5 text-[11px] font-semibold text-text-2 opacity-0 shadow-sm transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100",
+              active && "opacity-100",
+              FOCO_SEPARADO
+            )}
+          >
+            <CheckCheck className="h-3 w-3" strokeWidth={2} /> No requiere respuesta
+          </button>
+        )}
       </li>
     );
   }
@@ -486,7 +575,7 @@ export function ConversationList({
       <header className="border-b px-4 pb-3 pt-3.5">
         <div className="flex items-center gap-2">
           <h2 className="text-[17px] font-bold tracking-tight">Bandeja</h2>
-          <span className="font-mono text-[12px] text-text-3">{conversations.length}</span>
+          <span className="font-mono text-[12px] text-text-3" title="Conversaciones abiertas">{abiertas}</span>
           {conversations.length > 0 && (
             <button
               type="button"

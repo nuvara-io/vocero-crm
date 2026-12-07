@@ -61,3 +61,44 @@ export function parseFichaValue(
 export function fichaEntries(ficha: FichaDto): [string, FichaValue][] {
   return Object.entries(ficha).sort(([a], [b]) => a.localeCompare(b, "es"));
 }
+
+/**
+ * 093 — Lo que siempre se pregunta de un lead, arriba y en el mismo orden,
+ * aunque esté vacío: así se ve qué falta. El agente a veces lo guarda con otra
+ * clave («sistemas», «tamano_aprox»): esa también vale.
+ */
+export const DATOS_CLAVE: { clave: string; label: string; alias: string[] }[] = [
+  { clave: "correo", label: "Correo", alias: ["email", "mail", "correo_electronico"] },
+  { clave: "software", label: "Programa contable", alias: ["programa", "sistemas", "sistema", "programa_contable"] },
+  { clave: "facturas_mes", label: "Facturas al mes", alias: ["tamano_aprox", "volumen", "facturas"] },
+  { clave: "tipo", label: "Contador o empresa", alias: ["perfil"] },
+  { clave: "empresas", label: "Empresas", alias: ["num_empresas", "cantidad_empresas"] },
+];
+
+const normalizarClave = (k: string) =>
+  k
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/[-\s]+/g, "_")
+    .toLowerCase();
+
+/** La clave de la ficha que trae ese dato (la propia o un alias), o null. */
+export function claveDeDato(ficha: FichaDto, dato: { clave: string; alias: string[] }): string | null {
+  const buscadas = [dato.clave, ...dato.alias];
+  for (const k of Object.keys(ficha)) {
+    const v = ficha[k];
+    if (v === null || v === undefined || v === "") continue;
+    if (buscadas.includes(normalizarClave(k))) return k;
+  }
+  return null;
+}
+
+/** Sin «correo» en la ficha: el que el agente dejó escrito en otro campo (p. ej. en notas). */
+export function correoEnOtroCampo(ficha: FichaDto): string | null {
+  if (claveDeDato(ficha, DATOS_CLAVE[0]!)) return null;
+  for (const v of Object.values(ficha)) {
+    if (typeof v !== "string") continue;
+    const m = v.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+    if (m) return m[0].toLowerCase();
+  }
+  return null;
+}
