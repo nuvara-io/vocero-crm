@@ -220,6 +220,11 @@ export const contact = pgTable(
      * (`getOrCreateConversation`); después manda el interruptor de la Bandeja.
      */
     aiPaused: boolean("ai_paused").notNull().default(false),
+    /**
+     * 092 — Bloqueado: el agente no le contesta, no recibe plantillas
+     * automáticas y sus mensajes se guardan sin volver a la Bandeja.
+     */
+    blockedAt: timestamp("blocked_at"),
     archivedAt: timestamp("archived_at"),
     /**
      * 078 — Filtro de perfil: `sospecha` (la IA cree que no es cliente: pide

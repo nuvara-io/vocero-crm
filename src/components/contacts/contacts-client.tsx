@@ -189,7 +189,11 @@ export function ContactsClient() {
                     {c.archivedAt && (
                       <Badge variant="secondary">Archivado</Badge>
                     )}
-                    {c.aiPaused && (
+                    {c.blockedAt ? (
+                      <Badge variant="destructive" title="Bloqueado: ni agente, ni plantillas automáticas, ni Bandeja">
+                        Bloqueado
+                      </Badge>
+                    ) : c.aiPaused && (
                       <Badge
                         variant="warning"
                         title="El agente no le responde a este contacto: lo atiendes tú"

@@ -12,6 +12,7 @@ import {
 } from "@/server/contacts";
 import { upsertFicha } from "@/server/bot/ficha";
 import { pauseConversations } from "@/server/contacts-import";
+import { bloquearContacto } from "@/server/contacto-bloqueo";
 import { cuentaComoAnuncio } from "@/lib/anuncios";
 import {
   anuncioDelContacto,
@@ -65,6 +66,8 @@ const patchSchema = z.object({
   /** 027 — El agente no le responde a esta persona; se lleva a su conversación. */
   aiPaused: z.boolean().optional(),
   archived: z.boolean().optional(),
+  /** 092 — Bloquear (o desbloquear) al contacto. Va solo: no se mezcla con otros cambios. */
+  blocked: z.boolean().optional(),
   /**
    * Parche de la ficha: solo las claves que cambian. `null` borra una clave.
    * No es un reemplazo — el agente sigue escribiendo mientras el dueño
@@ -89,6 +92,16 @@ export const PATCH = withAuth(async (session, req: Request, ctx: Params) => {
       ficha: body.data.ficha,
     });
     if (!res) return apiError(404, "not_found", "Contacto no encontrado");
+  }
+
+  // 092 — El bloqueo toca varias tablas a la vez: va por su propia puerta.
+  if (body.data.blocked !== undefined) {
+    const bloqueado = await bloquearContacto(session.organizationId, id, body.data.blocked);
+    if (!bloqueado) return apiError(404, "not_found", "Contacto no encontrado");
+    const anuncioB = await anuncioDelContacto(session.organizationId, id);
+    return Response.json({
+      contact: serializeContact(bloqueado, null, null, cuentaComoAnuncio(anuncioB)),
+    });
   }
 
   const set: Record<string, unknown> = { updatedAt: new Date() };

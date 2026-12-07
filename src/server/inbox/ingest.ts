@@ -527,6 +527,17 @@ export async function ingestInboundMessage(input: {
     ? await attachMediaAsset(organizationId, message.id, input.media)
     : null;
 
+  // 092 — Un contacto bloqueado: el mensaje queda guardado, pero no suma a
+  // «Por contestar», no lo saca de archivadas, no mueve su lead y no despierta
+  // al agente.
+  if (contact.blockedAt) {
+    await db
+      .update(schema.conversation)
+      .set({ lastInboundAt: waTimestamp, updatedAt: new Date() })
+      .where(eq(schema.conversation.id, conversation.id));
+    return;
+  }
+
   await db
     .update(schema.conversation)
     .set({

@@ -17,6 +17,7 @@ export function serializeContact(
     phone: c.phone,
     notes: c.notes,
     aiPaused: c.aiPaused,
+    blockedAt: c.blockedAt?.toISOString() ?? null,
     stageName,
     archivedAt: c.archivedAt?.toISOString() ?? null,
     source: effectiveSource(c.source, llegoPorAnuncio, c.sourceHint),

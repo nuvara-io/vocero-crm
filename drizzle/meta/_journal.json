@@ -260,6 +260,13 @@
       "when": 1795703752356,
       "tag": "0036_envios_programados",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796644895965,
+      "tag": "0037_bloquear_contacto",
+      "breakpoints": true
     }
   ]
 }

@@ -15,7 +15,7 @@ import {
   Power,
   Trash2,
   UserRound,
-  UserX, Hourglass } from "lucide-react";
+  UserX, Hourglass, Ban } from "lucide-react";
 import {
   externalAnswerLabel,
   externalAnswering,
@@ -77,6 +77,35 @@ export function ContactPanel({
     const err = await aplicarLote([conversation.id], accion);
     setAplicando(false);
     if (err) setErrorLote(err);
+    onListaCambiada?.();
+  }
+
+  // 092 — Bloquear: ni agente, ni plantillas automáticas, ni Bandeja.
+  const [bloqueadoEn, setBloqueadoEn] = useState<string | null>(conversation.contact.blockedAt ?? null);
+  useEffect(() => setBloqueadoEn(conversation.contact.blockedAt ?? null), [conversation.contact.blockedAt]);
+  async function cambiarBloqueo(bloquear: boolean) {
+    if (
+      bloquear &&
+      !window.confirm(
+        `¿Bloquear a ${conversation.contact.name}? El agente no le contesta, no recibe plantillas automáticas y sus mensajes no vuelven a la Bandeja. Puedes desbloquearlo cuando quieras.`
+      )
+    ) {
+      return;
+    }
+    setAplicando(true);
+    setErrorLote(null);
+    const res = await fetch(`/api/contacts/${conversation.contact.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ blocked: bloquear }),
+    }).catch(() => null);
+    setAplicando(false);
+    if (!res?.ok) {
+      setErrorLote(bloquear ? "No se pudo bloquear. Intenta de nuevo." : "No se pudo desbloquear. Intenta de nuevo.");
+      return;
+    }
+    const data = (await res.json()) as { contact?: { blockedAt?: string | null } };
+    setBloqueadoEn(data.contact?.blockedAt ?? null);
     onListaCambiada?.();
   }
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -162,6 +191,7 @@ export function ContactPanel({
       // La imagen del creativo se copia después de que entra el mensaje: este
       // refetch en vivo es lo que la hace aparecer sin recargar.
       setAnuncio(detail.anuncio ?? null);
+      setBloqueadoEn(detail.contact?.blockedAt ?? null);
     }
   }, [contactId, loadBrain]);
 
@@ -469,9 +499,24 @@ export function ContactPanel({
               </Button>
             ) : null}
           </div>
-          {conversation.archivedAt && (
+          {conversation.archivedAt && !bloqueadoEn && (
             <p className="mt-1.5 text-[11px] text-text-3">
               Archivada: no sale en la Bandeja. Si escribe de nuevo, vuelve sola.
+            </p>
+          )}
+          <Button
+            size="sm"
+            variant="outline"
+            className={cn("mt-2 w-full", !bloqueadoEn && "text-danger-text hover:text-danger-text")}
+            disabled={aplicando}
+            onClick={() => void cambiarBloqueo(!bloqueadoEn)}
+          >
+            <Ban className="h-4 w-4" strokeWidth={1.7} />
+            {bloqueadoEn ? "Desbloquear" : "Bloquear contacto"}
+          </Button>
+          {bloqueadoEn && (
+            <p className="mt-1.5 text-[11px] text-danger-text">
+              Bloqueado: el agente no le contesta, no recibe plantillas automáticas y si escribe no vuelve a la Bandeja.
             </p>
           )}
           {errorLote && <p className="mt-1.5 text-[11px] text-destructive">{errorLote}</p>}
