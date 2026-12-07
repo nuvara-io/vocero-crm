@@ -97,6 +97,8 @@ const putSchema = z.object({
     .optional(),
   /** 091 — el agente pide el correo antes de reservar. */
   exigirCorreoAlAgendar: z.boolean().optional(),
+  /** 094 — no marcar leído los mensajes del cliente (sin visto). */
+  ocultarVisto: z.boolean().optional(),
   /** 073 — recuperación de quien no asistió a la demo. */
   noAsistio: z
     .object({

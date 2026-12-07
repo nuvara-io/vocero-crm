@@ -455,6 +455,8 @@ export const conversation = pgTable(
         "manual_reply",
         // 081: salió una plantilla y la IA no tiene ese mensaje en su memoria.
         "plantilla",
+        // 094: el cliente mandó un audio — el agente no lo oye, contesta una persona.
+        "audio",
       ],
     }),
     lastInboundAt: timestamp("last_inbound_at"),

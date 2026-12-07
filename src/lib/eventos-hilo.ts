@@ -23,6 +23,7 @@ export const HANDOFF_LABELS: Record<string, string> = {
   hostilidad: "El cliente se puso agresivo y el agente se retiró",
   manual_reply: "Respondiste desde el teléfono — IA en pausa",
   plantilla: "Se envió una plantilla — IA en pausa para que responda una persona",
+  audio: "El cliente mandó un audio — IA en pausa para que lo escuche una persona",
 };
 
 /** D1 — «Pasó a Interesado · por Ana», «Entró al embudo en Nuevo»… */

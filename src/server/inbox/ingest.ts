@@ -28,6 +28,7 @@ import { onLeadActivity } from "@/server/inbox/lead-activity";
 import { alRecibirDeProspecto } from "@/server/prospeccion";
 import { despachoActivo } from "@/server/brains/config";
 import { despacharAlCerebro } from "@/server/dispatch/encolar";
+import { esAudioEntrante } from "@/lib/audio-entrante";
 import {
   aCitaDto,
   citaDelWebhook,
@@ -588,6 +589,21 @@ export async function ingestInboundMessage(input: {
     type: "conversation.updated",
     data: { conversation: { id: conversation.id } },
   });
+
+  // 094 — Un audio no se le pasa al agente: no lo oye y terminaba pidiendo
+  // «escríbemelo». Se pausa la IA (motivo «audio») y lo contesta una persona;
+  // queda en «Contestar ahora» por el no leído de arriba.
+  if (esAudioEntrante(input.type, input.media)) {
+    await db
+      .update(schema.conversation)
+      .set({ aiEnabled: false, handoffAt: new Date(), handoffReason: "audio", updatedAt: new Date() })
+      .where(and(eq(schema.conversation.id, conversation.id), sql`${schema.conversation.handoffAt} is null`));
+    publish(organizationId, {
+      type: "conversation.updated",
+      data: { conversation: { id: conversation.id, handoffReason: "audio" } },
+    });
+    return;
+  }
 
   // 036 — Quien contesta es el cerebro conectado; sin él, una persona. El
   // 025: `message.id` es lo que el despacho le debe al cerebro.

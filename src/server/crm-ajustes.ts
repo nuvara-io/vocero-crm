@@ -39,6 +39,8 @@ export type AjustesCrm = {
   horarioAgente: HorarioAgente;
   /** 091 — El agente no reserva una demo sin el correo del cliente. */
   exigirCorreoAlAgendar: boolean;
+  /** 094 — No marcar leído (sin visto azul y, por eso, sin «escribiendo…»). */
+  ocultarVisto: boolean;
 };
 
 export type { AjustesNoAsistio };
@@ -62,6 +64,7 @@ export const AJUSTES_CRM_POR_DEFECTO: AjustesCrm = {
   registro: REGISTRO_POR_DEFECTO,
   horarioAgente: HORARIO_AGENTE_POR_DEFECTO,
   exigirCorreoAlAgendar: false,
+  ocultarVisto: false,
 };
 
 function parse(metadata: string | null): Record<string, unknown> {
@@ -96,6 +99,7 @@ export function normalizar(raw: unknown): AjustesCrm {
     registro: normalizarRegistro(r.registro),
     horarioAgente: normalizarHorarioAgente(r.horarioAgente),
     exigirCorreoAlAgendar: r.exigirCorreoAlAgendar === true,
+    ocultarVisto: r.ocultarVisto === true,
   };
 }
 

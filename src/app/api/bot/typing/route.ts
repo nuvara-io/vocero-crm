@@ -5,6 +5,7 @@ import { apiError, parseBody } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { getCredentialsByOrg } from "@/server/whatsapp/credentials";
 import { graphRequest } from "@/lib/meta/client";
+import { ajustesCrm } from "@/server/crm-ajustes";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,12 @@ export async function POST(req: Request) {
     // Handoff/IA pausada: un humano atiende — "escribiendo…" aquí sería
     // mentirle al cliente. Se omite sin tocar Meta.
     return Response.json({ ok: false, reason: "ai_paused" });
+  }
+
+  // 094 — Sin visto: Meta solo manda «escribiendo…» junto con marcar leído,
+  // así que con el visto apagado tampoco hay «escribiendo…».
+  if ((await ajustesCrm(organizationId)).ocultarVisto) {
+    return Response.json({ ok: false, reason: "visto_apagado" });
   }
 
   const msgs = await db

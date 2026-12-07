@@ -32,6 +32,7 @@ type Datos = {
     registro?: { url: string | null; codigo: string | null };
     horarioAgente?: HorarioAgente;
     exigirCorreoAlAgendar?: boolean;
+    ocultarVisto?: boolean;
   };
   equipo: { userId: string; name: string }[];
   plantillas: { id: string; name: string; body: string }[];
@@ -82,6 +83,7 @@ export function SeguimientoClient() {
     <div className="max-w-2xl space-y-6">
       <HorarioDelAgente datos={datos} onGuardado={cargar} />
       <CorreoAlAgendar datos={datos} onGuardado={cargar} />
+      <OcultarVisto datos={datos} onGuardado={cargar} />
       <Reparto datos={datos} onGuardado={cargar} />
       <FiltroPerfil datos={datos} onGuardado={cargar} />
       <EnlaceRegistro datos={datos} onGuardado={cargar} />
@@ -796,6 +798,38 @@ function HorarioDelAgente({ datos, onGuardado }: { datos: Datos; onGuardado: () 
           </Button>
           {estado && <span className="text-xs text-text-3">{estado}</span>}
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** 094 — Sin visto: los mensajes del cliente no se marcan como leídos. */
+function OcultarVisto({ datos, onGuardado }: { datos: Datos; onGuardado: () => Promise<void> }) {
+  const [activo, setActivo] = useState(datos.ajustes.ocultarVisto === true);
+  const [estado, setEstado] = useState<string | null>(null);
+
+  async function cambiar(v: boolean) {
+    setActivo(v);
+    const e = await guardar({ ocultarVisto: v });
+    setEstado(e ?? "Guardado.");
+    if (e) setActivo(!v);
+    else await onGuardado();
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Visto en WhatsApp</CardTitle>
+        <CardDescription>
+          Con el visto apagado, el cliente no ve los chulitos azules cuando el agente lee su mensaje. WhatsApp solo
+          muestra «escribiendo…» junto con el visto, así que eso tampoco sale. Si abres el chat en la app de WhatsApp
+          del teléfono, la app sí pone el visto.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex items-center gap-3 text-sm">
+        <Switch checked={!activo} onCheckedChange={(v) => void cambiar(!v)} label="Marcar los mensajes como leídos" />
+        <span>{activo ? "Sin visto ni «escribiendo…»" : "Marca leído y muestra «escribiendo…»"}</span>
+        {estado && <span className="text-xs text-text-3">{estado}</span>}
       </CardContent>
     </Card>
   );

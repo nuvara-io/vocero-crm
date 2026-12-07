@@ -278,4 +278,5 @@ export const HANDOFF_LABEL: Record<string, string> = {
   hostilidad: "El cliente se puso agresivo",
   manual_reply: "Respondiste desde el teléfono",
   plantilla: "Se envió una plantilla",
+  audio: "El cliente mandó un audio",
 };
