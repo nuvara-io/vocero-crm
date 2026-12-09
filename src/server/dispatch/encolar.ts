@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { encolarDespacho } from "@/server/dispatch/outbox";
 import { iniciarWorker, programarTanda } from "@/server/dispatch/worker";
@@ -58,7 +58,10 @@ export async function despacharAlCerebro(
 
     // 090 — En horario del equipo contesta una persona: el mensaje queda en la
     // bandeja («Por contestar») y el agente no lo toma.
-    if (await enHorarioDelEquipo(organizationId)) return;
+    // 095 — Solo si el chat tiene una persona a cargo. Sin dueño, nadie lo
+    // miraba: el agente callaba «porque le toca al equipo» y el equipo no
+    // contestaba «porque no es de nadie».
+    if ((await enHorarioDelEquipo(organizationId)) && (await tieneDuenoHumano(organizationId, conversationId))) return;
 
     // 025 — El despacho anota qué entrante lo provoca: es lo que le debe al
     // cerebro, aunque después la conversación tenga una respuesta.
@@ -73,6 +76,24 @@ export async function despacharAlCerebro(
   } catch (err) {
     console.error("[despacho] no se pudo encolar el turno:", err);
   }
+}
+
+/** 095 — ¿El lead de esta conversación tiene una persona responsable? */
+export async function tieneDuenoHumano(organizationId: string, conversationId: string): Promise<boolean> {
+  const filas = await getDb()
+    .select({ dueno: schema.lead.assignedUserId })
+    .from(schema.lead)
+    .innerJoin(schema.conversation, eq(schema.conversation.contactId, schema.lead.contactId))
+    .where(
+      and(
+        eq(schema.lead.organizationId, organizationId),
+        eq(schema.conversation.organizationId, organizationId),
+        eq(schema.conversation.id, conversationId),
+        isNotNull(schema.lead.assignedUserId)
+      )
+    )
+    .limit(1);
+  return filas.length > 0;
 }
 
 /**

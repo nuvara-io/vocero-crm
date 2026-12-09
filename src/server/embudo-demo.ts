@@ -5,6 +5,8 @@ import { scoped } from "@/lib/db/tenant";
 import { primerNombre } from "@/lib/respuestas-rapidas";
 import { countVariables } from "@/lib/templates";
 import { ajustesCrm } from "@/server/crm-ajustes";
+import { getSettings } from "@/server/agenda/settings";
+import { addDaysISO, dayIsoInTz, zonedWallClockToUtc } from "@/lib/time/slots";
 import { publish } from "@/server/events/bus";
 import { moveLeadToStage } from "@/server/leads/stage-history";
 import { sendTemplate } from "@/server/whatsapp/templates";
@@ -160,6 +162,16 @@ export async function alMarcarResultadoDeCita(
       });
     }
     if (status === "no_show") {
+      // 095 — Consecuencia fija: el chat vuelve mañana a las 8:00 con el paso «Reagendar la demo».
+      const { timezone } = await getSettings(organizationId);
+      const manana = addDaysISO(dayIsoInTz(new Date(), timezone), 1);
+      const vuelve = zonedWallClockToUtc(manana, "08:00", timezone);
+      if (vuelve) {
+        await db
+          .update(schema.conversation)
+          .set({ nextStep: "reagendar", snoozedUntil: vuelve, updatedAt: new Date() })
+          .where(scoped(schema.conversation.organizationId, organizationId, eq(schema.conversation.contactId, b.contactId)));
+      }
       const { noAsistio } = await ajustesCrm(organizationId);
       if (noAsistio.enabled) {
         const t = setTimeout(

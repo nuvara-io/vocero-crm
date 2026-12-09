@@ -442,6 +442,10 @@ export const conversation = pgTable(
      * esto (un «gracias», un «ok») ya no cuenta como «Contestar ahora».
      */
     attendedAt: timestamp("attended_at"),
+    /** 095 — Pospuesta hasta esta fecha: sale de «Te toca» y vuelve sola o cuando el cliente escribe. */
+    snoozedUntil: timestamp("snoozed_until"),
+    /** 095 — Qué hay que hacer cuando vuelva (ver `lib/siguiente-paso`). */
+    nextStep: text("next_step"),
     handoffAt: timestamp("handoff_at"),
     handoffReason: text("handoff_reason", {
       // 008: manual_reply = el dueño respondió desde la app del teléfono.

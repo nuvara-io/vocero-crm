@@ -55,6 +55,10 @@ export type ConversationDto = {
   agenda?: AgendaDeChat | null;
   /** 093 — Una persona marcó que lo último que entró no pide respuesta. */
   attendedAt?: string | null;
+  /** 095 — Pospuesta hasta esta fecha. */
+  snoozedUntil?: string | null;
+  /** 095 — Qué hay que hacer cuando vuelva. */
+  nextStep?: import("@/lib/siguiente-paso").Paso | null;
   /** 093 — Vino de una lista de prospección (no de un anuncio ni del sitio). */
   prospecto?: boolean;
   /** 093 — Lo próximo que mandará el seguimiento automático (lo pone la Bandeja). */

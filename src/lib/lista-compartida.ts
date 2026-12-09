@@ -17,7 +17,21 @@ export type ConversacionDeLista = {
   id: string;
   unreadCount: number;
   contact: { name: string; phone: string | null };
+  /** 095 — Para avisar solo de lo que pide una persona (ver `pideAviso`). */
+  assignee?: { id: string } | null;
+  aiEnabled?: boolean;
+  handoffAt?: string | null;
 };
+
+/**
+ * 095 — ¿Este mensaje pide a una persona? Sí si el chat es tuyo, o si no
+ * tiene dueño y el agente no lo está atendiendo. Lo de otra persona, o lo que
+ * contesta el agente, no suena ni avisa: con el tiempo se dejan de ver.
+ */
+export function pideAviso(c: ConversacionDeLista, miId: string | null): boolean {
+  if (c.assignee) return !miId || c.assignee.id === miId;
+  return c.aiEnabled === false || Boolean(c.handoffAt);
+}
 
 const EVENTO_LISTA = "crm:lista-conversaciones";
 const EVENTO_DESMONTADA = "crm:bandeja-desmontada";

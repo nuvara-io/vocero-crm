@@ -15,12 +15,13 @@ import {
   esperarLista,
   unaALaVez,
   type ConversacionDeLista,
+  pideAviso,
 } from "@/lib/lista-compartida";
 import type { Branding } from "@/lib/branding";
 import type { Apariencia } from "@/lib/temas";
 import { cn, initials } from "@/lib/utils";
 import { appNavGroups, isNavActive, SETTINGS_ITEM, type NavItem } from "@/lib/nav";
-import { signOut } from "@/lib/auth/client";
+import { signOut, useSession } from "@/lib/auth/client";
 import { useEvents } from "@/components/use-events";
 import {
   debeSonar,
@@ -112,6 +113,8 @@ export function AppNav({
   // 045 — Chats con algo sin leer: es lo que WhatsApp cuenta en la pestaña.
   const [chats, setChats] = useState(0);
   const [sonido, setSonido] = useState(true);
+  const { data: sesion } = useSession();
+  const miId = sesion?.user?.id ?? null;
 
   const contar = useCallback((lista: ConversacionDeLista[]) => {
     setUnread(lista.reduce((a, c) => a + c.unreadCount, 0));
@@ -163,7 +166,7 @@ export function AppNav({
   useEvents({
     onMessageNew: async ({ conversationId, message }) => {
       const m = message as Parameters<typeof cuerpoAviso>[0] & { direction?: string };
-      if (debeSonar({ direction: m.direction, conversationId })) reproducirAviso();
+      const sonar = debeSonar({ direction: m.direction, conversationId });
       // 056 · D2 — Se decide ANTES de releer la lista: lo que cuenta es si el
       // operador miraba cuando llegó.
       const avisar = debeAvisarSistema({
@@ -175,11 +178,15 @@ export function AppNav({
       });
       // Con la Bandeja abierta, el nombre llega en la lista que ella publica.
       const lista = bandejaMontada()
-        ? await esperarLista(8000, (l) => !avisar || l.some((c) => c.id === conversationId))
+        ? await esperarLista(8000, (l) => (!avisar && !sonar) || l.some((c) => c.id === conversationId))
         : await refetchUnread();
       // El nombre sale de la Bandeja: una conversación del Laboratorio no está
       // en la lista y no avisa.
-      const conv = avisar ? lista?.find((c) => c.id === conversationId) : undefined;
+      const enLista = lista?.find((c) => c.id === conversationId);
+      // 095 — Solo suena y avisa lo que pide a una persona (tuyo, o sin dueño y sin el agente).
+      const paraMi = !enLista || pideAviso(enLista, miId);
+      if (sonar && paraMi) reproducirAviso();
+      const conv = avisar && paraMi ? enLista : undefined;
       if (conv) {
         void mostrarAvisoSistema({
           titulo: conv.contact.name,

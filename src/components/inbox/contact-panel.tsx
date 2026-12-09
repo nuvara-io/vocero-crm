@@ -29,6 +29,7 @@ import type {
   FichaValue,
   StageDto,
 } from "@/lib/types";
+import { LOSS_REASON_LABEL, type LossReason } from "@/lib/types";
 import { cn, formatPhone } from "@/lib/utils";
 import { AnuncioOrigen } from "@/components/anuncio-origen";
 import { ContactAvatar } from "@/components/avatar";
@@ -114,6 +115,7 @@ export function ContactPanel({
   const [notesLoaded, setNotesLoaded] = useState(false);
   const [savingNotes, setSavingNotes] = useState(false);
   const [stages, setStages] = useState<StageDto[]>([]);
+  const [perdiendo, setPerdiendo] = useState<string | null>(null);
   const [currentStageId, setCurrentStageId] = useState<string | null>(null);
   const [leadId, setLeadId] = useState<string | null>(null);
   // 076 — Monto del trato y diálogo de «Marcar activado».
@@ -207,8 +209,14 @@ export function ContactPanel({
     void refreshLive();
   }, [refreshKey, notesLoaded, refreshLive]);
 
-  async function moveToStage(stageId: string) {
+  async function moveToStage(stageId: string, lossReason?: LossReason) {
     if (!leadId || stageId === currentStageId) return;
+    // 095 — Perdido pide el motivo (el servidor no lo deja pasar sin él).
+    if (stages.find((s) => s.id === stageId)?.kind === "lost" && !lossReason) {
+      setPerdiendo(stageId);
+      return;
+    }
+    setPerdiendo(null);
     // 076 — Activado pide el monto: sin él no hay comisión que calcular.
     if (esEtapaActivado(stages.find((s) => s.id === stageId)?.name ?? null)) {
       setActivando(true);
@@ -218,7 +226,7 @@ export function ContactPanel({
     await fetch(`/api/pipeline/leads/${leadId}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ stageId, position: 0 }),
+      body: JSON.stringify({ stageId, position: 0, ...(lossReason ? { lossReason } : {}) }),
     }).catch(() => null);
     void refreshLive();
   }
@@ -305,6 +313,26 @@ export function ContactPanel({
                 ))}
               </SelectNativo>
             </label>
+          )}
+          {perdiendo && (
+            <div className="mt-2 space-y-1.5 rounded-md border border-border-strong bg-subtle p-2.5">
+              <p className="text-[12px] font-semibold">¿Por qué se perdió?</p>
+              <div className="flex flex-wrap gap-1">
+                {(["precio", "sin_presupuesto", "nunca_contesto", "eligio_otro", "no_es_perfil", "otro"] as LossReason[]).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => void moveToStage(perdiendo, r)}
+                    className="rounded-full border border-border-strong bg-card px-2 py-0.5 text-[11.5px] font-semibold text-text-2 hover:text-foreground"
+                  >
+                    {LOSS_REASON_LABEL[r]}
+                  </button>
+                ))}
+              </div>
+              <button type="button" onClick={() => setPerdiendo(null)} className="text-[11.5px] text-text-3 hover:underline">
+                Cancelar
+              </button>
+            </div>
           )}
 
           {conversation.handoffAt && (

@@ -274,6 +274,20 @@
       "when": 1796646262516,
       "tag": "0038_conversacion_atendida",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796826918313,
+      "tag": "0039_conversacion_pospuesta",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796827505021,
+      "tag": "0040_siguiente_paso",
+      "breakpoints": true
     }
   ]
 }

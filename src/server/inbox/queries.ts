@@ -1,3 +1,4 @@
+import { esPaso, type Paso } from "@/lib/siguiente-paso";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
@@ -335,6 +336,9 @@ export function serializeConversation(
     agenda,
     // 093
     attendedAt: c.attendedAt?.toISOString() ?? null,
+    // 095
+    snoozedUntil: c.snoozedUntil?.toISOString() ?? null,
+    nextStep: esPaso(c.nextStep) ? c.nextStep : null,
     prospecto: Boolean(contact.prospectList),
     ...lista,
   };
@@ -343,7 +347,7 @@ export function serializeConversation(
 export async function updateConversation(
   organizationId: string,
   conversationId: string,
-  patch: { aiEnabled?: boolean; reactivate?: boolean; markRead?: boolean; atendido?: boolean }
+  patch: { aiEnabled?: boolean; reactivate?: boolean; markRead?: boolean; atendido?: boolean; posponerHasta?: string | null; siguientePaso?: Paso | null }
 ) {
   const db = getDb();
   const set: Record<string, unknown> = { updatedAt: new Date() };
@@ -359,6 +363,12 @@ export async function updateConversation(
     set.attendedAt = patch.atendido ? new Date() : null;
     if (patch.atendido) set.unreadCount = 0;
   }
+
+  // 095 — Posponer hasta una fecha (null = quitar).
+  if (patch.posponerHasta !== undefined) {
+    set.snoozedUntil = patch.posponerHasta ? new Date(patch.posponerHasta) : null;
+  }
+  if (patch.siguientePaso !== undefined) set.nextStep = patch.siguientePaso;
 
   const updated = await db
     .update(schema.conversation)

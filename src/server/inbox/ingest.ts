@@ -545,6 +545,9 @@ export async function ingestInboundMessage(input: {
       lastInboundAt: waTimestamp,
       lastMessageAt: waTimestamp,
       unreadCount: sql`${schema.conversation.unreadCount} + 1`,
+      // 095 — Si escribe, lo pospuesto vuelve a «Te toca».
+      snoozedUntil: null,
+      nextStep: null,
       updatedAt: new Date(),
     })
     .where(eq(schema.conversation.id, conversation.id));

@@ -758,8 +758,9 @@ function HorarioDelAgente({ datos, onGuardado }: { datos: Datos; onGuardado: () 
       <CardHeader>
         <CardTitle>Horario del equipo</CardTitle>
         <CardDescription>
-          En este horario contesta una persona y el agente no responde: los mensajes quedan en «Por contestar». Fuera de
-          él (noches, fines de semana, festivos y días cerrados de la agenda) contesta el agente.
+          En este horario, los chats que tienen responsable los contesta esa persona y el agente no responde: quedan en
+          su «Te toca». Los chats sin responsable los sigue contestando el agente. Fuera del horario (noches, fines de
+          semana, festivos y días cerrados de la agenda) contesta el agente.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">

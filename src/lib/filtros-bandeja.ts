@@ -75,16 +75,25 @@ export type VistaBandeja =
   /** 078 — Chats que el filtro cree fuera de perfil, para decidir de una. */
   | "revisar_perfil"
   /** 093 — Los de una lista de prospección: su propio ritmo, fuera de «Hoy». */
-  | "prospeccion";
+  | "prospeccion"
+  /** 095 — Por quién tiene que actuar (ver `te-toca`). */
+  | "te_toca"
+  | "sin_dueno"
+  | "pospuestos";
 
-/** 083 — Las pestañas: «Hoy» manda; las vistas viejas siguen para los filtros. */
-export const VISTAS_BANDEJA: { id: VistaBandeja; label: string }[] = [
-  { id: "hoy", label: "Hoy" },
-  { id: "etapa", label: "Por etapa" },
+/**
+ * 095 — Las pestañas: «Te toca» manda. «Sin dueño», «Pospuestos»,
+ * «Prospección» y «¿Fuera de perfil?» solo salen cuando tienen algo.
+ */
+export const VISTAS_BANDEJA: { id: VistaBandeja; label: string; condicional?: boolean }[] = [
+  { id: "te_toca", label: "Te toca" },
+  { id: "sin_dueno", label: "Sin dueño", condicional: true },
+  { id: "pospuestos", label: "Pospuestos", condicional: true },
+  { id: "etapa", label: "Embudo" },
   { id: "clientes", label: "Clientes" },
-  { id: "prospeccion", label: "Prospección" },
+  { id: "prospeccion", label: "Prospección", condicional: true },
   { id: "cerrados", label: "Cerrados" },
-  { id: "revisar_perfil", label: "¿Fuera de perfil?" },
+  { id: "revisar_perfil", label: "¿Fuera de perfil?", condicional: true },
 ];
 
 type ParaVista = {
@@ -121,6 +130,11 @@ export function esDemo(c: ParaVista): boolean {
 
 export function enVista(c: ParaVista, vista: VistaBandeja): boolean {
   switch (vista) {
+    case "te_toca":
+    case "sin_dueno":
+    case "pospuestos":
+      // La pestaña exacta la decide `clasificar` (te-toca).
+      return !esCerrado(c);
     case "hoy":
       // El grupo exacto lo decide `grupoHoy`; aquí basta con lo abierto.
       return !esCerrado(c);

@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Check, CheckCheck, CheckSquare, ChevronRight, Clock3, Inbox, SlidersHorizontal, Search, Sparkles, UserCheck, UserX, X } from "lucide-react";
+import { AlarmClock, CalendarClock, Check, CheckCheck, CheckSquare, ChevronDown, ChevronRight, Clock3, Hand, Inbox, ListTodo, Ban, SlidersHorizontal, Search, Sparkles, UserCheck, UserX, X } from "lucide-react";
 import type { ConversationDto } from "@/lib/types";
 import { CHANNEL_LABEL, type Channel } from "@/lib/channels";
 import { ChannelBadge } from "@/components/channel-badge";
@@ -34,7 +34,11 @@ import { LoteBar } from "./lote-bar";
 import { EstadoChip } from "./estado-chip";
 import { MOTIVO_PERFIL_LABEL, type MotivoPerfil } from "@/lib/perfil";
 import { GRUPOS_HOY, detalleHoy, grupoHoy, textoAuto, type GrupoHoy } from "@/lib/bandeja-hoy";
-import { addDaysISO, dayIsoInTz } from "@/lib/time/slots";
+import { addDaysISO, dayIsoInTz, zonedWallClockToUtc } from "@/lib/time/slots";
+import { SECCIONES, avisoEmbudo, clasificar, espera, opcionesPosponer, ordenTeToca, razon, type PestanaTrabajo } from "@/lib/te-toca";
+import { PASOS, PASO_TEXTO, type Paso } from "@/lib/siguiente-paso";
+import { timeInTz } from "@/lib/time/slots";
+import { useSession } from "@/lib/auth/client";
 
 /**
  * Foco por teclado de chips y selector: el anillo de `ui/button`, acento
@@ -114,7 +118,26 @@ export function ConversationList({
   // «Archivadas»: lo archivado no sale en las otras dos.
   // 075 — Vistas por lo que toca hacer (antes «Todas | No leídas | Archivadas»).
   // 083 — «Hoy» es la vista de entrada: lo que toca hacer, por grupos.
-  const [vista, setVista] = useState<VistaBandeja>("hoy");
+  // 095 — «Te toca» es la vista de entrada: lo que pide a una persona, tuyo.
+  const [vista, setVista] = useState<VistaBandeja>("te_toca");
+  const { data: sesion } = useSession();
+  const miId = sesion?.user?.id ?? null;
+  // «Te toca» muestra lo mío; quien coordina puede ver lo de todo el equipo.
+  const [deTodos, setDeTodos] = useState(false);
+  // 095 — «¿Qué sigue?»: el siguiente paso con fecha, en un diálogo aparte
+  // (la fila puede irse de la lista apenas se marca la demo).
+  const [queSigue, setQueSigue] = useState<{ c: ConversationDto; titulo: string; paso: Paso } | null>(null);
+  const [reprogramando, setReprogramando] = useState<string | null>(null);
+  const [menuMas, setMenuMas] = useState(false);
+  const masRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuMas) return;
+    const fuera = (e: MouseEvent) => {
+      if (!masRef.current?.contains(e.target as Node)) setMenuMas(false);
+    };
+    document.addEventListener("mousedown", fuera);
+    return () => document.removeEventListener("mousedown", fuera);
+  }, [menuMas]);
   const [plegados, setPlegados] = useState<Set<GrupoHoy>>(
     () => new Set(GRUPOS_HOY.filter((g) => g.plegado).map((g) => g.id))
   );
@@ -230,8 +253,6 @@ export function ConversationList({
   const conversations = (conversationsProp ?? []).map((c) =>
     autos.has(c.id) ? { ...c, auto: autos.get(c.id) ?? null } : c
   );
-  // 093 — El número de la Bandeja es lo abierto, no el histórico.
-  const abiertas = conversations.filter((c) => enVista(c, "todas")).length;
   // Solo NOMBRE y TELÉFONO, como cualquier filtro de contactos. Antes también
   // miraba el preview, y como el agente nombra al dueño en sus propios
   // mensajes, buscar ese nombre devolvía media bandeja. Encima era una
@@ -282,19 +303,41 @@ export function ConversationList({
     const t = grupoDe.get(c.id) === "demos" ? Date.parse(c.agenda?.proxima?.startUtc ?? "") : 0;
     return g * 1e13 + (Number.isNaN(t) ? 0 : t / 1e3);
   };
+  // 095 — Cada chat en su pestaña de trabajo (te toca, sin dueño, pospuesto).
+  const verDe = deTodos || !miId ? "todos" : miId;
+  const trabajo = new Map<string, NonNullable<ReturnType<typeof clasificar>>>();
+  for (const c of filtrado) {
+    const k = clasificar(c, verDe, hoy, manana, ahora);
+    if (k) trabajo.set(c.id, k);
+  }
+  const esTrabajo = (v: VistaBandeja): v is PestanaTrabajo =>
+    v === "te_toca" || v === "sin_dueno" || v === "pospuestos";
+  const enTrabajo = (v: PestanaTrabajo) =>
+    enLaVista(v).filter((c) => trabajo.get(c.id)?.pestana === v);
+  const ordenTrabajo = (c: ConversationDto) => {
+    const k = trabajo.get(c.id)!;
+    // Lo pospuesto a mano va primero, por la fecha en que vuelve.
+    if (k.grupo === "pospuesto") return (Date.parse(c.snoozedUntil ?? "") || 0) - 1e13;
+    if (vista === "pospuestos") return Date.parse(c.lastMessageAt ?? "") || 0;
+    return ordenTeToca(c, k.grupo);
+  };
   // En «Por etapa» y «Clientes» la lista va agrupada por etapa (orden estable:
   // dentro de cada etapa sigue lo más reciente arriba).
   const agrupar = vista === "etapa" || vista === "demo" || vista === "clientes";
   const enHoy = (v: VistaBandeja) =>
     v === "hoy" ? enLaVista(v).filter((c) => grupoDe.has(c.id)) : enLaVista(v);
-  const lista =
-    vista === "hoy"
+  const lista = esTrabajo(vista)
+    ? [...enTrabajo(vista)].sort((a, b) => ordenTrabajo(a) - ordenTrabajo(b))
+    : vista === "hoy"
       ? [...enHoy("hoy")].sort((a, b) => ordenHoy(a) - ordenHoy(b))
       : agrupar
         ? [...enLaVista(vista)].sort((a, b) => ordenDeGrupo(a.stageName) - ordenDeGrupo(b.stageName))
         : enLaVista(vista);
   // Un grupo plegado deja su encabezado y esconde sus filas.
   const visible = vista === "hoy" ? lista.filter((c) => !plegados.has(grupoDe.get(c.id)!)) : lista;
+  const seccionesVisibles = esTrabajo(vista)
+    ? SECCIONES.filter((sec) => lista.some((c) => trabajo.get(c.id)?.grupo === sec.id))
+    : [];
   const encabezados = vista === "hoy" ? GRUPOS_HOY.filter((g) => lista.some((c) => grupoDe.get(c.id) === g.id)) : [];
   visibleRef.current = visible.map((c) => c.id);
   function plegar(g: GrupoHoy) {
@@ -308,14 +351,35 @@ export function ConversationList({
   const pestanas = VISTAS_BANDEJA.map((v) => ({
     id: v.id,
     label: v.label,
-    // En «Hoy» los dormidos y lo del automático no cuentan: el número es lo que toca atender.
-    count:
-      v.id === "hoy"
-        ? enHoy("hoy").filter((c) => !["dormidos", "automatico", "esperando"].includes(grupoDe.get(c.id) ?? "")).length
-        : enLaVista(v.id).length,
+    condicional: v.condicional,
+    count: esTrabajo(v.id) ? enTrabajo(v.id).length : enLaVista(v.id).length,
   }))
-    // 078 — «¿Fuera de perfil?» solo aparece cuando hay algo que revisar.
-    .filter((p) => p.id !== "revisar_perfil" || p.count > 0 || vista === "revisar_perfil");
+    // 078/095 — Las condicionales solo aparecen cuando hay algo (o están elegidas).
+    .filter((p) => !p.condicional || p.count > 0 || vista === p.id);
+  // 095 — Arriba solo las de trabajo; el resto (Embudo, Clientes…) en «Más».
+  const primarias = pestanas.filter((p) => esTrabajo(p.id));
+  const secundarias = pestanas.filter((p) => !esTrabajo(p.id));
+  const secundariaElegida = secundarias.find((p) => p.id === vista);
+  async function posponer(c: ConversationDto, dia: string | null, paso: Paso | null = null) {
+    const hasta = dia ? zonedWallClockToUtc(dia, "08:00", tz)?.toISOString() ?? null : null;
+    await accionFila(c.id, `/api/conversations/${c.id}`, { posponerHasta: hasta, siguientePaso: dia ? paso : null });
+  }
+  /** 095 — Marca la demo y, según el resultado, pregunta qué sigue. */
+  async function resultadoDemo(c: ConversationDto, resultado: "realizada" | "no_show" | "cancelada") {
+    const b = c.agenda?.pasada;
+    if (!b) return;
+    const body = resultado === "cancelada" ? { action: "cancel" } : { action: "status", status: resultado };
+    await accionFila(c.id, `/api/bookings/${b.bookingId}`, body);
+    if (resultado === "realizada") setQueSigue({ c, titulo: `La demo con ${c.contact.name} ya pasó. ¿Qué sigue?`, paso: "oferta" });
+    if (resultado === "cancelada") setQueSigue({ c, titulo: `Se canceló la demo con ${c.contact.name}. ¿Qué sigue?`, paso: "reagendar" });
+  }
+  async function reprogramar(c: ConversationDto, dia: string, hora: string) {
+    const b = c.agenda?.pasada;
+    const inicio = zonedWallClockToUtc(dia, hora, tz);
+    if (!b || !inicio) return;
+    setReprogramando(null);
+    await accionFila(c.id, `/api/bookings/${b.bookingId}`, { action: "reschedule", startUtc: inicio.toISOString() });
+  }
   const nombreResponsable =
     responsable === "none"
       ? "Sin responsable"
@@ -381,7 +445,9 @@ export function ConversationList({
           : detalleHoy(c, grupo, hoy, ahora)
         : null;
     // 093 — La etapa va en la fila (salvo que la etiqueta ya la diga).
-    const etapaEnFila = c.stageName && !(detalle?.texto ?? "").startsWith(c.stageName) ? c.stageName : null;
+    // 095 — Agrupada por etapa, el encabezado ya la dice: la fila no la repite.
+    const etapaEnFila =
+      !agrupar && c.stageName && !(detalle?.texto ?? "").startsWith(c.stageName) ? c.stageName : null;
     const estado = estadoDeChat(c, ahora);
     const dias = diasDesde(c.lastMessageAt, ahora);
     const borrador = leerBorrador("responder", c.id);
@@ -444,7 +510,7 @@ export function ConversationList({
               {detalle ? (
                 <span
                   className={cn(
-                    "shrink-0 rounded-full border px-1.5 py-px text-[10.5px] font-semibold",
+                    "min-w-0 max-w-[14rem] shrink truncate rounded-full border px-1.5 py-px text-[10.5px] font-semibold",
                     detalle.urgente
                       ? "border-danger-soft bg-danger-tint text-danger-text"
                       : "border-border-strong bg-chip text-text-2"
@@ -452,13 +518,29 @@ export function ConversationList({
                 >
                   {detalle.texto}
                 </span>
-              ) : vista !== "hoy" ? (
+              ) : vista !== "hoy" && !agrupar && vista !== "cerrados" ? (
                 <EstadoChip
                   estado={estado}
                   detalle={estado === "recontactar" && dias !== null && dias >= 1 ? `${dias} d` : null}
                   className="shrink-0 px-1.5 py-px text-[10.5px]"
                 />
               ) : null}
+              {vista === "etapa" &&
+                (() => {
+                  const av = avisoEmbudo(c, ahora);
+                  return av ? (
+                    <span
+                      className={cn(
+                        "shrink-0 rounded-full border px-1.5 py-px text-[10.5px] font-semibold",
+                        av.tono === "danger"
+                          ? "border-danger-soft bg-danger-tint text-danger-text"
+                          : "border-warning-soft bg-warning-tint text-warning-text"
+                      )}
+                    >
+                      {av.texto}
+                    </span>
+                  ) : null;
+                })()}
               {/* 093 — La etapa en vez del anuncio (casi todos traen el mismo): el anuncio vive en el panel. */}
               {etapaEnFila && (
                 <span className="max-w-[7.5rem] shrink-0 truncate rounded-full bg-subtle px-1.5 py-px text-[10.5px] font-medium text-text-2">
@@ -504,8 +586,8 @@ export function ConversationList({
           </span>
         </button>
         {/* 093 — Lo que se resuelve sin abrir el chat. */}
-        {!seleccionando && grupo === "resultado" && c.agenda?.pasada && (
-          <div className="flex items-center gap-1.5 pb-2 pl-[3.6rem] pr-4">
+        {!seleccionando && vista === "hoy" && grupo === "resultado" && c.agenda?.pasada && (
+          <div className="flex flex-wrap items-center gap-1.5 pb-2 pl-[3.6rem] pr-4">
             <span className="text-[11px] text-text-3">¿Asistió?</span>
             <button
               type="button"
@@ -525,21 +607,215 @@ export function ConversationList({
             </button>
           </div>
         )}
-        {!seleccionando && grupo === "contestar" && (
-          <button
-            type="button"
-            title="Lo último que escribió no pide respuesta: sale de «Contestar ahora» hasta que vuelva a escribir"
-            disabled={accionando === c.id}
-            onClick={() => void accionFila(c.id, `/api/conversations/${c.id}`, { atendido: true })}
+      </li>
+    );
+  }
+
+  /**
+   * 095 — La fila de las pestañas de trabajo: el nombre, cuánto espera y UNA
+   * línea con lo que hay que hacer (o lo que dijo el cliente). La etapa, el
+   * anuncio y el estado del agente viven en el panel del chat.
+   */
+  function filaTrabajo(c: ConversationDto) {
+    const k = trabajo.get(c.id);
+    if (!k) return null;
+    const unread = c.unreadCount > 0;
+    const active = selectedId === c.id;
+    const r = razon(c, k.grupo, hoy, ahora, (iso) => dayIsoInTz(new Date(iso), tz), (iso) => timeInTz(iso, tz));
+    const esp = k.grupo === "contestar" ? espera(c.lastInboundAt, ahora) : null;
+    const borrador = leerBorrador("responder", c.id);
+    const verDueno = deTodos && c.assignee;
+    const enEspera = k.pestana === "pospuestos";
+    return (
+      <li key={c.id} className="group relative border-b border-border">
+        <button
+          onClick={() => (seleccionando ? alternar(c.id) : onSelect(c.id))}
+          aria-current={active ? "true" : undefined}
+          aria-pressed={seleccionando ? seleccion.has(c.id) : undefined}
+          className={cn(
+            "flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            active ? "bg-[var(--bg-active)]" : "hover:bg-row-hover"
+          )}
+        >
+          {seleccionando && (
+            <span
+              aria-hidden
+              className={cn(
+                "flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[6px] border-[1.5px] transition-colors",
+                seleccion.has(c.id) ? "border-primary bg-primary text-primary-foreground" : "border-border-strong bg-card"
+              )}
+            >
+              {seleccion.has(c.id) && <Check className="h-3 w-3" strokeWidth={3} />}
+            </span>
+          )}
+          <span className="relative shrink-0">
+            <ContactAvatar name={c.contact.name} seed={c.contact.id} size="md" />
+            {c.windowOpen && (
+              <span
+                title="Ventana de 24 h abierta: puedes escribir sin plantilla"
+                className="absolute bottom-0 right-0 h-[10px] w-[10px] rounded-full border-2 border-background bg-success"
+              />
+            )}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-2">
+              {multiChannel && <ChannelBadge channel={c.channel} />}
+              <span className={cn("truncate text-[13.5px]", unread ? "font-bold" : "font-semibold", enEspera && "text-text-2")}>
+                {c.contact.name}
+              </span>
+              {verDueno && (
+                <span className="shrink-0 text-[11px] text-text-3">· {nombreCorto(c.assignee!.name)}</span>
+              )}
+              <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                {esp ? (
+                  <span
+                    title="Cuánto lleva esperando respuesta"
+                    className={cn(
+                      "rounded-full px-1.5 py-px font-mono text-[10.5px] font-semibold",
+                      esp.tono === "danger"
+                        ? "bg-danger-tint text-danger-text"
+                        : esp.tono === "warning"
+                          ? "bg-warning-tint text-warning-text"
+                          : "bg-subtle text-text-2"
+                    )}
+                  >
+                    {esp.texto}
+                  </span>
+                ) : (
+                  <span className="font-mono text-[10.5px] text-text-3">{formatTime(c.lastMessageAt)}</span>
+                )}
+              </span>
+            </span>
+            <span className="mt-0.5 flex items-center gap-1.5">
+              <span
+                className={cn(
+                  "min-w-0 flex-1 truncate text-[12.5px]",
+                  r.urgente ? "font-medium text-danger-text" : r.cita ? "text-text-2" : "text-text-3"
+                )}
+              >
+                {borrador ? (
+                  <>
+                    <span className="font-semibold text-brand-ink">Borrador:</span> {borrador.replace(/\s+/g, " ")}
+                  </>
+                ) : r.cita ? (
+                  previewText(r.texto)
+                ) : (
+                  r.texto
+                )}
+              </span>
+              {porVencer(c) && (
+                <span title={etiquetaVence(c.windowRemainingMs)} className="shrink-0 text-warning-text">
+                  <Clock3 className="h-3.5 w-3.5" strokeWidth={1.8} />
+                </span>
+              )}
+              {unread && (
+                <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-brand px-1.5 text-[10.5px] font-semibold text-brand-fg">
+                  {c.unreadCount}
+                </span>
+              )}
+            </span>
+          </span>
+        </button>
+        {!seleccionando && k.grupo === "resultado" && c.agenda?.pasada && (
+          <div className="flex flex-wrap items-center gap-1 pb-2.5 pl-[3.85rem] pr-4">
+            <BotonFila disabled={accionando === c.id} onClick={() => void resultadoDemo(c, "realizada")} tono="success">
+              <UserCheck className="h-3 w-3" strokeWidth={2} /> Asistió
+            </BotonFila>
+            <BotonFila disabled={accionando === c.id} onClick={() => void resultadoDemo(c, "no_show")} tono="danger"
+              title="Pasa a «No asistió», sale el mensaje de reagendar (si está activo) y vuelve mañana para reagendar">
+              <UserX className="h-3 w-3" strokeWidth={2} /> No asistió
+            </BotonFila>
+            <BotonFila disabled={accionando === c.id} aria-expanded={reprogramando === c.id}
+              onClick={() => setReprogramando((v) => (v === c.id ? null : c.id))}
+              title="Reprogramar: la demo se movió a otro día" aria-label="Reprogramar">
+              <CalendarClock className="h-3.5 w-3.5" strokeWidth={2} />
+            </BotonFila>
+            <BotonFila disabled={accionando === c.id} onClick={() => void resultadoDemo(c, "cancelada")}
+              title="Cancelada: no se hizo y no hay nueva fecha" aria-label="Cancelada">
+              <Ban className="h-3.5 w-3.5" strokeWidth={2} />
+            </BotonFila>
+            {k.pestana === "sin_dueno" && miId && c.leadId && (
+              <BotonFila
+                className="ml-auto"
+                title="Quedas de responsable: pasa a tu «Te toca»"
+                disabled={accionando === c.id}
+                onClick={() => void accionFila(c.id, `/api/pipeline/leads/${c.leadId}`, { assignedUserId: miId })}
+                destacado
+              >
+                <Hand className="h-3 w-3" strokeWidth={2} /> Tomar
+              </BotonFila>
+            )}
+            {reprogramando === c.id && (
+              <form
+                className="mt-1 flex w-full items-center gap-1.5"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget);
+                  void reprogramar(c, String(f.get("dia")), String(f.get("hora")));
+                }}
+              >
+                <input name="dia" type="date" required defaultValue={manana} min={hoy}
+                  className="h-7 rounded-md border border-border-strong bg-card px-2 text-[12px]" aria-label="Nuevo día" />
+                <input name="hora" type="time" required defaultValue="09:00"
+                  className="h-7 rounded-md border border-border-strong bg-card px-2 text-[12px]" aria-label="Nueva hora" />
+                <BotonFila type="submit" destacado>Guardar</BotonFila>
+              </form>
+            )}
+          </div>
+        )}
+        {!seleccionando && k.grupo !== "resultado" && (
+          <div
             className={cn(
-              // Visible al pasar el mouse, con el teclado y en el chat abierto; siempre en el árbol de accesibilidad.
-              "absolute bottom-1.5 right-3 flex items-center gap-1 rounded-full border border-border-strong bg-card px-2 py-0.5 text-[11px] font-semibold text-text-2 opacity-0 shadow-sm transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100",
-              active && "opacity-100",
-              FOCO_SEPARADO
+              "absolute bottom-2 right-3 flex items-center gap-1 rounded-full bg-[var(--bg-active)] pl-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100",
+              active && "opacity-100"
             )}
           >
-            <CheckCheck className="h-3 w-3" strokeWidth={2} /> No requiere respuesta
-          </button>
+            {k.grupo === "contestar" && (
+              <BotonFila
+                title="Lo último que escribió no pide respuesta: sale de la lista hasta que vuelva a escribir"
+                disabled={accionando === c.id}
+                onClick={() => void accionFila(c.id, `/api/conversations/${c.id}`, { atendido: true })}
+              >
+                <CheckCheck className="h-3 w-3" strokeWidth={2} /> No requiere respuesta
+              </BotonFila>
+            )}
+            {k.grupo === "paso" && (
+              <BotonFila
+                title="Ya lo hiciste: elige qué sigue"
+                disabled={accionando === c.id}
+                onClick={() => {
+                  void posponer(c, null);
+                  setQueSigue({ c, titulo: `Hecho. ¿Qué sigue con ${c.contact.name}?`, paso: "escribir" });
+                }}
+              >
+                <Check className="h-3 w-3" strokeWidth={2} /> Hecho
+              </BotonFila>
+            )}
+            {k.grupo === "pospuesto" ? (
+              <BotonFila title="Vuelve a «Te toca» ya" disabled={accionando === c.id} onClick={() => void posponer(c, null)}>
+                <AlarmClock className="h-3 w-3" strokeWidth={2} /> Traer ya
+              </BotonFila>
+            ) : (
+              <BotonFila
+                title="Qué hay que hacer y cuándo: sale de la lista hasta ese día (o hasta que el cliente escriba)"
+                disabled={accionando === c.id}
+                onClick={() => setQueSigue({ c, titulo: `¿Qué sigue con ${c.contact.name}?`, paso: c.nextStep ?? "escribir" })}
+              >
+                <ListTodo className="h-3 w-3" strokeWidth={2} /> Siguiente paso
+              </BotonFila>
+            )}
+            {k.pestana === "sin_dueno" && miId && c.leadId && (
+              <BotonFila
+                title="Quedas de responsable: pasa a tu «Te toca»"
+                disabled={accionando === c.id}
+                onClick={() => void accionFila(c.id, `/api/pipeline/leads/${c.leadId}`, { assignedUserId: miId })}
+                destacado
+              >
+                <Hand className="h-3 w-3" strokeWidth={2} /> Tomar
+              </BotonFila>
+            )}
+          </div>
         )}
       </li>
     );
@@ -572,30 +848,24 @@ export function ConversationList({
         </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col bg-background lg:tarjeta lg:overflow-hidden">
-      <header className="border-b px-4 pb-3 pt-3.5">
-        <div className="flex items-center gap-2">
-          <h2 className="text-[17px] font-bold tracking-tight">Bandeja</h2>
-          <span className="font-mono text-[12px] text-text-3" title="Conversaciones abiertas">{abiertas}</span>
-          {conversations.length > 0 && (
-            <button
-              type="button"
-              onClick={() => (seleccionando ? salirDeSeleccion() : setSeleccionando(true))}
-              aria-pressed={seleccionando}
-              className={cn(
-                "flex h-7 items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition-colors",
-                FOCO_SEPARADO,
-                multiChannel ? "" : "ml-auto",
-                seleccionando
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border-strong text-foreground hover:border-foreground"
-              )}
-            >
-              <CheckSquare className="h-3.5 w-3.5" strokeWidth={1.9} />
-              {seleccionando ? "Cancelar" : "Seleccionar"}
-            </button>
-          )}
+      {/* 095 — Una línea: el título, de quién es la cola y lo secundario como íconos. */}
+      <header className="flex items-center gap-2 border-b px-4 py-2.5">
+        <h2 className="text-[17px] font-bold tracking-tight">Bandeja</h2>
+        {miId && (vista === "te_toca" || vista === "pospuestos") && (
+          <SelectNativo
+            tamano="sm"
+            value={deTodos ? "todos" : "mias"}
+            onChange={(e) => setDeTodos(e.target.value === "todos")}
+            aria-label="De quién ver los chats"
+            className="w-auto pr-8 font-semibold"
+          >
+            <option value="mias">Mías</option>
+            <option value="todos">Todo el equipo</option>
+          </SelectNativo>
+        )}
+        <div className="ml-auto flex items-center gap-1">
           {multiChannel && (
-            <div className="ml-auto flex items-center gap-1">
+            <div className="flex items-center gap-1">
               {channels.map((ch) => {
                 const on = inbox === ch;
                 return (
@@ -627,60 +897,22 @@ export function ConversationList({
               })}
             </div>
           )}
-        </div>
-      </header>
-
-      {/* 052 (enmienda) — «Todas | No leídas» y un solo botón «Filtrar»: la
-          etapa, «Por vencer» y «De anuncios» viven en su menú, y lo elegido
-          se ve abajo como etiquetas que se quitan con ✕. */}
-      <div className="border-b px-4">
-        <div className="flex items-start gap-2 py-2">
-          <div
-            role="tablist"
-            aria-label="Qué conversaciones ver"
-            className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
-          >
-            {pestanas.map((f) => (
-              <button
-                key={f.id}
-                role="tab"
-                aria-selected={vista === f.id}
-                onClick={() => setVista(f.id)}
-                className={cn(
-                  "flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[12px] font-semibold transition-colors",
-                  FOCO_SEPARADO,
-                  vista === f.id
-                    ? "border-foreground bg-foreground text-background"
-                    : "border-border-strong text-text-2 hover:border-text-3 hover:text-foreground"
-                )}
-              >
-                {f.label}
-                <span
-                  className={cn(
-                    "font-mono text-[10.5px] font-medium",
-                    vista === f.id ? "text-background/70" : "text-text-3"
-                  )}
-                >
-                  {f.count}
-                </span>
-              </button>
-            ))}
-          </div>
-
           <div ref={menuRef} className="relative shrink-0">
             <button
               type="button"
               onClick={() => setMenuFiltros((v) => !v)}
               aria-expanded={menuFiltros}
               aria-haspopup="dialog"
+              title="Filtrar"
+              aria-label={nFiltros > 0 ? `Filtrar (${nFiltros} puestos)` : "Filtrar"}
               className={cn(
-                "flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1.5 text-[12.5px] font-semibold transition-colors",
+                "flex h-8 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold transition-colors",
                 FOCO_SEPARADO,
-                nFiltros > 0 ? "text-brand-ink" : "text-text-2 hover:bg-subtle hover:text-foreground"
+                nFiltros > 0 ? "bg-brand-tint text-brand-ink" : "text-text-3 hover:bg-subtle hover:text-foreground"
               )}
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.9} />
-              {nFiltros > 0 ? `Filtrar · ${nFiltros}` : "Filtrar"}
+              <SlidersHorizontal className="h-4 w-4" strokeWidth={1.8} />
+              {nFiltros > 0 && nFiltros}
             </button>
             {menuFiltros && (
               <div
@@ -798,6 +1030,112 @@ export function ConversationList({
               </div>
             )}
           </div>
+          {conversations.length > 0 && (
+            <button
+              type="button"
+              onClick={() => (seleccionando ? salirDeSeleccion() : setSeleccionando(true))}
+              aria-pressed={seleccionando}
+              title={seleccionando ? "Cancelar la selección" : "Seleccionar varios chats"}
+              aria-label={seleccionando ? "Cancelar la selección" : "Seleccionar varios chats"}
+              className={cn(
+                "flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-semibold transition-colors",
+                FOCO_SEPARADO,
+                seleccionando
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-transparent text-text-3 hover:bg-subtle hover:text-foreground"
+              )}
+            >
+              <CheckSquare className="h-4 w-4" strokeWidth={1.8} />
+              {seleccionando && "Cancelar"}
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* 052 (enmienda) — «Todas | No leídas» y un solo botón «Filtrar»: la
+          etapa, «Por vencer» y «De anuncios» viven en su menú, y lo elegido
+          se ve abajo como etiquetas que se quitan con ✕. */}
+      <div className="border-b px-4">
+        <div className="flex items-end gap-2 pt-1.5">
+          <div
+            role="tablist"
+            aria-label="Qué conversaciones ver"
+            className="flex min-w-0 flex-1 items-end gap-1.5"
+          >
+            {primarias.map((f) => (
+              <button
+                key={f.id}
+                role="tab"
+                aria-selected={vista === f.id}
+                onClick={() => setVista(f.id)}
+                className={cn(
+                  "-mb-px flex items-center gap-1 whitespace-nowrap border-b-2 px-1 pb-2 pt-1 text-[12.5px] font-semibold transition-colors",
+                  FOCO_SEPARADO,
+                  vista === f.id
+                    ? "border-foreground text-foreground"
+                    : "border-transparent text-text-3 hover:text-foreground"
+                )}
+              >
+                {f.label}
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 font-mono text-[10.5px] font-semibold",
+                    f.id === "te_toca" && f.count > 0
+                      ? "bg-brand text-brand-fg"
+                      : f.id === "sin_dueno" && f.count > 0
+                        ? "bg-warning-tint text-warning-text"
+                        : "text-text-3"
+                  )}
+                >
+                  {f.count}
+                </span>
+              </button>
+            ))}
+            <div ref={masRef} className="relative">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={Boolean(secundariaElegida)}
+                aria-haspopup="menu"
+                aria-expanded={menuMas}
+                onClick={() => setMenuMas((v) => !v)}
+                className={cn(
+                  "-mb-px flex items-center gap-0.5 whitespace-nowrap border-b-2 px-1 pb-2 pt-1 text-[12.5px] font-semibold transition-colors",
+                  FOCO_SEPARADO,
+                  secundariaElegida ? "border-foreground text-foreground" : "border-transparent text-text-3 hover:text-foreground"
+                )}
+              >
+                {secundariaElegida ? secundariaElegida.label : "Más"}
+                <ChevronDown className="h-3.5 w-3.5" strokeWidth={2} />
+              </button>
+              {menuMas && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full z-30 mt-1 flex w-48 flex-col rounded-lg border border-border-strong bg-popover p-1 shadow-xl"
+                >
+                  {secundarias.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setVista(f.id);
+                        setMenuMas(false);
+                      }}
+                      className={cn(
+                        "flex items-center justify-between rounded-md px-2 py-1.5 text-left text-[12.5px] hover:bg-subtle",
+                        vista === f.id && "font-semibold"
+                      )}
+                    >
+                      {f.label}
+                      <span className="font-mono text-[10.5px] text-text-3">{f.count}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
         </div>
 
         {nFiltros > 0 && (
@@ -846,7 +1184,7 @@ export function ConversationList({
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden">
         {loading ? (
           <p className="p-6 text-center text-xs text-text-3">Cargando…</p>
         ) : conversations.length === 0 ? (
@@ -862,11 +1200,33 @@ export function ConversationList({
               ? `Nadie ha escrito por ${CHANNEL_LABEL[inbox]} todavía.`
               : vista === "hoy" && !query && nFiltros === 0
                 ? "Nada pendiente por hoy."
+                : vista === "te_toca" && !query && nFiltros === 0
+                  ? deTodos
+                    ? "Al equipo no le toca nada ahora."
+                    : "No te toca nada ahora. Lo que vuelva con fecha o lo que escriban los clientes aparece aquí."
+                  : vista === "pospuestos" && !query && nFiltros === 0
+                    ? "Nada pospuesto."
                 : "Sin resultados para este filtro."}
           </p>
         ) : (
           <ul>
-            {vista === "hoy"
+            {esTrabajo(vista)
+              ? seccionesVisibles.map((sec) => {
+                  const filas = lista.filter((c) => trabajo.get(c.id)?.grupo === sec.id);
+                  return (
+                    <Fragment key={sec.id}>
+                      <li
+                        aria-hidden
+                        className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-subtle/95 px-4 py-1.5 backdrop-blur"
+                      >
+                        <span className="kicker text-text-2">{sec.label}</span>
+                        <span className="font-mono text-[11px] text-text-3">{filas.length}</span>
+                      </li>
+                      {filas.map((c) => filaTrabajo(c))}
+                    </Fragment>
+                  );
+                })
+              : vista === "hoy"
               ? encabezados.map((g) => {
                   const filas = lista.filter((c) => grupoDe.get(c.id) === g.id);
                   const abierto = !plegados.has(g.id);
@@ -914,6 +1274,19 @@ export function ConversationList({
           </ul>
         )}
       </div>
+      {queSigue && (
+        <QueSigue
+          titulo={queSigue.titulo}
+          pasoInicial={queSigue.paso}
+          hoy={hoy}
+          onCerrar={() => setQueSigue(null)}
+          onElegir={(paso, dia) => {
+            const c = queSigue.c;
+            setQueSigue(null);
+            void posponer(c, dia, paso);
+          }}
+        />
+      )}
       {seleccionando && seleccionVisible.length > 0 && (
         <LoteBar
           conversaciones={seleccionVisible}
@@ -931,6 +1304,33 @@ export function ConversationList({
   );
 }
 
+/** 095 — Un botón de acción de la fila (aparece al pasar el mouse). */
+function BotonFila({
+  destacado,
+  tono,
+  className,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { destacado?: boolean; tono?: "success" | "danger" }) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={cn(
+        "flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold shadow-sm transition-colors",
+        destacado
+          ? "border-primary bg-primary text-primary-foreground hover:brightness-110"
+          : tono === "success"
+            ? "border-success-soft bg-success-tint text-success-text hover:brightness-95"
+            : tono === "danger"
+              ? "border-danger-soft bg-danger-tint text-danger-text hover:brightness-95"
+              : "border-border-strong bg-card text-text-2 hover:text-foreground",
+        FOCO_SEPARADO,
+        className
+      )}
+    />
+  );
+}
+
 /** 052 (enmienda) — Un filtro puesto desde «Filtrar», con su ✕ para quitarlo. */
 function FiltroPuesto({ texto, onQuitar }: { texto: string; onQuitar: () => void }) {
   return (
@@ -945,5 +1345,115 @@ function FiltroPuesto({ texto, onQuitar }: { texto: string; onQuitar: () => void
         <X className="h-3 w-3" strokeWidth={2.2} />
       </button>
     </span>
+  );
+}
+
+/**
+ * 095 — «¿Qué sigue?»: qué hay que hacer con el chat y cuándo. El chat sale de
+ * la lista hasta ese día a las 8:00 y vuelve con el paso como motivo; si el
+ * cliente escribe antes, vuelve ya. Se puede cerrar sin elegir.
+ */
+function QueSigue({
+  titulo,
+  pasoInicial,
+  hoy,
+  onCerrar,
+  onElegir,
+}: {
+  titulo: string;
+  pasoInicial: Paso;
+  hoy: string;
+  onCerrar: () => void;
+  onElegir: (paso: Paso, dia: string) => void;
+}) {
+  const [paso, setPaso] = useState<Paso>(pasoInicial);
+  const [otra, setOtra] = useState("");
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCerrar();
+    };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [onCerrar]);
+  return (
+    <div
+      role="presentation"
+      onMouseDown={(e) => e.target === e.currentTarget && onCerrar()}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-4 sm:items-center"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={titulo}
+        className="w-full max-w-sm space-y-4 rounded-2xl border border-border-strong bg-popover p-4 text-popover-foreground shadow-2xl"
+      >
+        <p className="text-[15px] font-semibold leading-snug">{titulo}</p>
+        <div className="space-y-1.5">
+          <span className="kicker text-text-3">Qué hacer</span>
+          <div className="flex flex-wrap gap-1.5">
+            {PASOS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={paso === p}
+                onClick={() => setPaso(p)}
+                className={cn(
+                  "rounded-full border px-2.5 py-1 text-[12px] font-semibold transition-colors",
+                  FOCO_SEPARADO,
+                  paso === p ? "border-foreground bg-foreground text-background" : "border-border-strong text-text-2 hover:text-foreground"
+                )}
+              >
+                {PASO_TEXTO[p]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="space-y-1.5">
+          <span className="kicker text-text-3">Cuándo</span>
+          <div className="grid grid-cols-2 gap-1.5">
+            {opcionesPosponer(hoy).map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                onClick={() => onElegir(paso, o.dia)}
+                className={cn(
+                  "flex items-center justify-between rounded-lg border border-border-strong bg-card px-2.5 py-2 text-left text-[12.5px] font-semibold hover:border-foreground",
+                  FOCO_SEPARADO
+                )}
+              >
+                {o.label}
+                <span className="font-mono text-[10.5px] font-normal text-text-3">
+                  {o.dia.slice(8)}/{o.dia.slice(5, 7)}
+                </span>
+              </button>
+            ))}
+          </div>
+          <form
+            className="flex items-center gap-1.5 pt-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (otra) onElegir(paso, otra);
+            }}
+          >
+            <input
+              type="date"
+              value={otra}
+              min={hoy}
+              onChange={(e) => setOtra(e.target.value)}
+              aria-label="Otra fecha"
+              className="h-8 flex-1 rounded-lg border border-border-strong bg-card px-2 text-[12.5px]"
+            />
+            <Button type="submit" size="sm" variant="outline" disabled={!otra}>
+              Otra fecha
+            </Button>
+          </form>
+        </div>
+        <div className="flex justify-end">
+          <Button type="button" size="sm" variant="ghost" onClick={onCerrar}>
+            Ahora no
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }

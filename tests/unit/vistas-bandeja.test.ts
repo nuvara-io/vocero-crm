@@ -40,13 +40,21 @@ describe("075 — vistas de la bandeja", () => {
       "Seguimiento",
     ]);
   });
-  it("083/093 — las pestañas son Hoy, Por etapa, Clientes, Prospección y Cerrados", () => {
+  it("095 — las pestañas son Te toca, Sin dueño, Pospuestos, Embudo, Clientes, Prospección y Cerrados", () => {
     expect(VISTAS_BANDEJA.map((v) => v.id).filter((v) => v !== "revisar_perfil")).toEqual([
-      "hoy",
+      "te_toca",
+      "sin_dueno",
+      "pospuestos",
       "etapa",
       "clientes",
       "prospeccion",
       "cerrados",
+    ]);
+    expect(VISTAS_BANDEJA.filter((v) => v.condicional).map((v) => v.id)).toEqual([
+      "sin_dueno",
+      "pospuestos",
+      "prospeccion",
+      "revisar_perfil",
     ]);
   });
 });

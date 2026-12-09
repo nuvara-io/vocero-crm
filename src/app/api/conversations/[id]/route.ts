@@ -1,3 +1,4 @@
+import { PASOS } from "@/lib/siguiente-paso";
 import { z } from "zod";
 import { apiError, parseBody, withAuth } from "@/lib/api";
 import { canConfigure } from "@/lib/auth/roles";
@@ -16,6 +17,10 @@ const patchSchema = z.object({
   markRead: z.boolean().optional(),
   /** 093 — «No requiere respuesta» (o deshacerlo). */
   atendido: z.boolean().optional(),
+  /** 095 — Posponer hasta esa fecha (ISO); null la quita. */
+  posponerHasta: z.string().datetime().nullable().optional(),
+  /** 095 — Qué hacer cuando vuelva; null lo quita. */
+  siguientePaso: z.enum(PASOS).nullable().optional(),
 });
 
 type Params = { params: Promise<{ id: string }> };

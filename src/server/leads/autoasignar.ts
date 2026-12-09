@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, lte, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 
 /**
@@ -26,6 +26,17 @@ export async function asignarSiNoTiene(
             select c.contact_id from conversation c
             where c.id = ${conversationId} and c.organization_id = ${organizationId}
           )`
+        )
+      );
+    // 095 — Escribirle cumple el siguiente paso que ya llegó.
+    await getDb()
+      .update(schema.conversation)
+      .set({ nextStep: null, snoozedUntil: null })
+      .where(
+        and(
+          eq(schema.conversation.organizationId, organizationId),
+          eq(schema.conversation.id, conversationId),
+          lte(schema.conversation.snoozedUntil, new Date())
         )
       );
   } catch (err) {
