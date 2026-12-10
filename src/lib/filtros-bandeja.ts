@@ -79,7 +79,9 @@ export type VistaBandeja =
   /** 095 — Por quién tiene que actuar (ver `te-toca`). */
   | "te_toca"
   | "sin_dueno"
-  | "pospuestos";
+  | "pospuestos"
+  /** 096 — Quién escribió, lo más reciente arriba, como en WhatsApp. */
+  | "recientes";
 
 /**
  * 095 — Las pestañas: «Te toca» manda. «Sin dueño», «Pospuestos»,
@@ -87,6 +89,7 @@ export type VistaBandeja =
  */
 export const VISTAS_BANDEJA: { id: VistaBandeja; label: string; condicional?: boolean }[] = [
   { id: "te_toca", label: "Te toca" },
+  { id: "recientes", label: "Recientes" },
   { id: "sin_dueno", label: "Sin dueño", condicional: true },
   { id: "pospuestos", label: "Pospuestos", condicional: true },
   { id: "etapa", label: "Embudo" },
@@ -143,6 +146,7 @@ export function enVista(c: ParaVista, vista: VistaBandeja): boolean {
       // prospectos que no han respondido, la suya.
       return !esCerrado(c) && !esCliente(c) && !(c.prospecto && c.lastDirection !== "in");
     case "todas":
+    case "recientes":
       return !esCerrado(c);
     case "cerrados":
       return esCerrado(c);

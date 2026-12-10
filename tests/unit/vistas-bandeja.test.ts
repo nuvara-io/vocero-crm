@@ -43,6 +43,7 @@ describe("075 — vistas de la bandeja", () => {
   it("095 — las pestañas son Te toca, Sin dueño, Pospuestos, Embudo, Clientes, Prospección y Cerrados", () => {
     expect(VISTAS_BANDEJA.map((v) => v.id).filter((v) => v !== "revisar_perfil")).toEqual([
       "te_toca",
+      "recientes",
       "sin_dueno",
       "pospuestos",
       "etapa",

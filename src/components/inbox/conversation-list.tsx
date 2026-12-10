@@ -330,6 +330,10 @@ export function ConversationList({
     ? [...enTrabajo(vista)].sort((a, b) => ordenTrabajo(a) - ordenTrabajo(b))
     : vista === "hoy"
       ? [...enHoy("hoy")].sort((a, b) => ordenHoy(a) - ordenHoy(b))
+      : vista === "recientes"
+        ? [...enLaVista(vista)].sort(
+            (a, b) => (Date.parse(b.lastMessageAt ?? "") || 0) - (Date.parse(a.lastMessageAt ?? "") || 0)
+          )
       : agrupar
         ? [...enLaVista(vista)].sort((a, b) => ordenDeGrupo(a.stageName) - ordenDeGrupo(b.stageName))
         : enLaVista(vista);
@@ -352,13 +356,20 @@ export function ConversationList({
     id: v.id,
     label: v.label,
     condicional: v.condicional,
-    count: esTrabajo(v.id) ? enTrabajo(v.id).length : enLaVista(v.id).length,
+    // 096 — En «Recientes» el número son los no leídos, no todo lo abierto.
+    count: esTrabajo(v.id)
+      ? enTrabajo(v.id).length
+      : v.id === "recientes"
+        ? enLaVista(v.id).filter((c) => c.unreadCount > 0).length
+        : enLaVista(v.id).length,
   }))
     // 078/095 — Las condicionales solo aparecen cuando hay algo (o están elegidas).
     .filter((p) => !p.condicional || p.count > 0 || vista === p.id);
   // 095 — Arriba solo las de trabajo; el resto (Embudo, Clientes…) en «Más».
-  const primarias = pestanas.filter((p) => esTrabajo(p.id));
-  const secundarias = pestanas.filter((p) => !esTrabajo(p.id));
+  // 096 — «Recientes» también va arriba: quién escribió, sin buscar en el embudo.
+  const arriba = (v: VistaBandeja) => esTrabajo(v) || v === "recientes";
+  const primarias = pestanas.filter((p) => arriba(p.id));
+  const secundarias = pestanas.filter((p) => !arriba(p.id));
   const secundariaElegida = secundarias.find((p) => p.id === vista);
   async function posponer(c: ConversationDto, dia: string | null, paso: Paso | null = null) {
     const hasta = dia ? zonedWallClockToUtc(dia, "08:00", tz)?.toISOString() ?? null : null;
@@ -447,7 +458,7 @@ export function ConversationList({
     // 093 — La etapa va en la fila (salvo que la etiqueta ya la diga).
     // 095 — Agrupada por etapa, el encabezado ya la dice: la fila no la repite.
     const etapaEnFila =
-      !agrupar && c.stageName && !(detalle?.texto ?? "").startsWith(c.stageName) ? c.stageName : null;
+      !agrupar && vista !== "recientes" && c.stageName && !(detalle?.texto ?? "").startsWith(c.stageName) ? c.stageName : null;
     const estado = estadoDeChat(c, ahora);
     const dias = diasDesde(c.lastMessageAt, ahora);
     const borrador = leerBorrador("responder", c.id);
@@ -518,7 +529,7 @@ export function ConversationList({
                 >
                   {detalle.texto}
                 </span>
-              ) : vista !== "hoy" && !agrupar && vista !== "cerrados" ? (
+              ) : vista !== "hoy" && !agrupar && vista !== "cerrados" && vista !== "recientes" ? (
                 <EstadoChip
                   estado={estado}
                   detalle={estado === "recontactar" && dias !== null && dias >= 1 ? `${dias} d` : null}
@@ -1062,6 +1073,8 @@ export function ConversationList({
             aria-label="Qué conversaciones ver"
             className="flex min-w-0 flex-1 items-end gap-1.5"
           >
+            {/* 096 — Si no caben, las pestañas se deslizan; «Más» queda fijo. */}
+            <div className="flex min-w-0 items-end gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {primarias.map((f) => (
               <button
                 key={f.id}
@@ -1077,21 +1090,24 @@ export function ConversationList({
                 )}
               >
                 {f.label}
+                {!(f.id === "recientes" && f.count === 0) && (
                 <span
                   className={cn(
                     "rounded-full px-1.5 font-mono text-[10.5px] font-semibold",
                     f.id === "te_toca" && f.count > 0
                       ? "bg-brand text-brand-fg"
-                      : f.id === "sin_dueno" && f.count > 0
+                      : (f.id === "sin_dueno" || f.id === "recientes") && f.count > 0
                         ? "bg-warning-tint text-warning-text"
                         : "text-text-3"
                   )}
                 >
                   {f.count}
                 </span>
+                )}
               </button>
             ))}
-            <div ref={masRef} className="relative">
+            </div>
+            <div ref={masRef} className="relative shrink-0">
               <button
                 type="button"
                 role="tab"
