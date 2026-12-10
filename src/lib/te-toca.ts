@@ -132,8 +132,13 @@ export function razon(
         ? { texto: `Demo ${p.dia === hoy ? "hoy" : "mañana"} a las ${p.hora}`, urgente: p.dia === hoy }
         : { texto: "Demo próxima" };
     }
-    case "contestar":
+    case "contestar": {
+      // 097 — Un audio o video sin texto se dice en palabras, no como cita.
+      const t = (c.preview ?? "").trim().toLowerCase();
+      if (t === "audio" || t === "voice") return { texto: "Mandó un audio" };
+      if (t === "video") return { texto: "Mandó un video" };
       return { texto: c.preview?.trim() || "Te escribió", cita: true };
+    }
     case "paso": {
       const paso = c.nextStep ? PASO_TEXTO[c.nextStep] : "Siguiente paso";
       const dia = c.snoozedUntil ? diaDe(c.snoozedUntil) : hoy;

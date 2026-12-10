@@ -1,4 +1,4 @@
-import { esCortesia } from "@/lib/cortesia";
+import { esCortesia, marcadoAtendido } from "@/lib/cortesia";
 /**
  * 052 — El filtro «Por vencer» de la bandeja y el aviso «Vence en…» de la
  * fila. Puros, para probarlos sin navegador. («Sin responder» se quitó en la
@@ -227,7 +227,7 @@ type ParaEstado = ParaVista & {
 /** 093 — Habló último y pide respuesta: no es una cortesía ni algo marcado como atendido. */
 function pideContestar(c: ParaEstado): boolean {
   if (c.lastDirection !== "in") return false;
-  if (c.attendedAt && c.lastInboundAt && Date.parse(c.lastInboundAt) <= Date.parse(c.attendedAt)) return false;
+  if (marcadoAtendido(c)) return false;
   return !esCortesia(c.preview);
 }
 

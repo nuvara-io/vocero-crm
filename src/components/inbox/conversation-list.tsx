@@ -36,6 +36,7 @@ import { MOTIVO_PERFIL_LABEL, type MotivoPerfil } from "@/lib/perfil";
 import { GRUPOS_HOY, detalleHoy, grupoHoy, textoAuto, type GrupoHoy } from "@/lib/bandeja-hoy";
 import { addDaysISO, dayIsoInTz, zonedWallClockToUtc } from "@/lib/time/slots";
 import { SECCIONES, avisoEmbudo, clasificar, espera, opcionesPosponer, ordenTeToca, razon, type PestanaTrabajo } from "@/lib/te-toca";
+import { esAudioOVideo } from "@/lib/cortesia";
 import { PASOS, PASO_TEXTO, type Paso } from "@/lib/siguiente-paso";
 import { timeInTz } from "@/lib/time/slots";
 import { useSession } from "@/lib/auth/client";
@@ -782,7 +783,7 @@ export function ConversationList({
               active && "opacity-100"
             )}
           >
-            {k.grupo === "contestar" && (
+            {k.grupo === "contestar" && !esAudioOVideo(c.preview) && (
               <BotonFila
                 title="Lo último que escribió no pide respuesta: sale de la lista hasta que vuelva a escribir"
                 disabled={accionando === c.id}

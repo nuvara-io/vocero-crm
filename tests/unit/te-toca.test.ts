@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { marcadoAtendido } from "@/lib/cortesia";
 import { avisoEmbudo, clasificar, espera, opcionesPosponer, ordenTeToca, quierePagar, razon, type ParaTeToca } from "@/lib/te-toca";
 import { pideAviso } from "@/lib/lista-compartida";
 
@@ -140,5 +141,16 @@ describe("095 — esperando", () => {
   it("si el cliente cerró con una cortesía, se dice así", () => {
     expect(razon(c({ preview: "Gracias" }), "esperando", HOY, AHORA, dia, hora).texto).toBe("Cerró con «Gracias»");
     expect(razon(c({ lastDirection: "out" }), "esperando", HOY, AHORA, dia, hora).texto).toBe("Le escribimos hoy");
+  });
+});
+
+describe("097 — audios y videos atendidos", () => {
+  it("un audio marcado como atendido sigue pidiendo respuesta", () => {
+    expect(marcadoAtendido({ attendedAt: "2026-12-10T14:00:00Z", lastInboundAt: "2026-12-10T13:00:00Z", preview: "audio" })).toBe(false);
+    expect(marcadoAtendido({ attendedAt: "2026-12-10T14:00:00Z", lastInboundAt: "2026-12-10T13:00:00Z", preview: "video" })).toBe(false);
+    expect(marcadoAtendido({ attendedAt: "2026-12-10T14:00:00Z", lastInboundAt: "2026-12-10T13:00:00Z", preview: "¿y el precio?" })).toBe(true);
+  });
+  it("la razón dice que mandó un audio", () => {
+    expect(razon(c({ preview: "audio" }), "contestar", HOY, AHORA, dia, hora).texto).toBe("Mandó un audio");
   });
 });

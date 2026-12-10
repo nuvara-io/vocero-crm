@@ -1,6 +1,6 @@
 import { esCerrado, esCliente, esDemo, pideSeguimiento } from "@/lib/filtros-bandeja";
 import { PASO_LABEL, estaVencido, type PasoDemo } from "@/lib/seguimiento-demo";
-import { esCortesia } from "@/lib/cortesia";
+import { esCortesia, marcadoAtendido } from "@/lib/cortesia";
 
 /**
  * 083 — La vista «Hoy» de la bandeja: cada chat en el grupo de lo que toca
@@ -78,7 +78,7 @@ const DIA_MS = 86_400_000;
 /** 093 — El cliente habló último y eso pide respuesta (no un «gracias» ni algo ya atendido). */
 export function pideRespuesta(c: ParaHoy): boolean {
   if (c.lastDirection !== "in") return false;
-  if (c.attendedAt && c.lastInboundAt && Date.parse(c.lastInboundAt) <= Date.parse(c.attendedAt)) return false;
+  if (marcadoAtendido(c)) return false;
   return !esCortesia(c.preview);
 }
 
