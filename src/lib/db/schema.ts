@@ -1743,6 +1743,14 @@ export const commissionSettings = pgTable("commission_settings", {
     .primaryKey()
     .references(() => organization.id, { onDelete: "cascade" }),
   ivaBps: integer("iva_bps").notNull().default(1900),
+  /**
+   * 099 — Personas del equipo (userId) que confirman o rechazan ventas
+   * registradas a mano sin ser administradoras. Nunca las suyas.
+   */
+  confirmadores: text("confirmadores")
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`),
   updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

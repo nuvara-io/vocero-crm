@@ -18,7 +18,7 @@ export const GET = withAuth(async (session) => {
   const org = session.organizationId;
   const [miembros, versiones, tz] = await Promise.all([
     getDb()
-      .select({ userId: schema.member.userId, name: schema.user.name, email: schema.user.email })
+      .select({ userId: schema.member.userId, name: schema.user.name, email: schema.user.email, role: schema.member.role })
       .from(schema.member)
       .innerJoin(schema.user, eq(schema.member.userId, schema.user.id))
       .where(scoped(schema.member.organizationId, org)),

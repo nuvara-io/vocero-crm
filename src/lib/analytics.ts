@@ -280,3 +280,73 @@ export const HANDOFF_LABEL: Record<string, string> = {
   plantilla: "Se envió una plantilla",
   audio: "El cliente mandó un audio",
 };
+
+/* ── 099 — Actividad del equipo ─────────────────────────────────── */
+
+/** Un turno del cliente: su primer mensaje después de un saliente (o el primero). */
+export type TurnoDto = {
+  /** Responsable del lead cuando se mide (null = sin responsable). */
+  userId: string | null;
+  /** Segundos hasta el primer saliente que no es plantilla; null = sin respuesta. */
+  respuestaSeg: number | null;
+  /** Quién contestó primero: el equipo (CRM o teléfono) o el agente. */
+  quien: "equipo" | "agente" | null;
+};
+
+export type PersonaActividadDto = {
+  userId: string | null;
+  name: string;
+  turnos: number;
+  respondidosEquipo: number;
+  respondidosAgente: number;
+  sinRespuesta: number;
+  medianaEquipoSeg: number | null;
+  demos: number;
+  ventas: number;
+  ventasCents: number;
+};
+
+export type ActividadBlockDto = {
+  period: PeriodDto;
+  recibidos: number;
+  enviadosEquipo: number;
+  enviadosAgente: number;
+  plantillas: number;
+  turnos: number;
+  sinRespuesta: number;
+  medianaEquipoSeg: number | null;
+  /** De lo que contestó el equipo, cuánto fue en menos de una hora. */
+  enUnaHora: RateDto;
+  series: { bucket: string; recibidos: number; enviados: number }[];
+  /** 0–23, hora del negocio: cuándo escriben los clientes. */
+  porHora: number[];
+  personas: PersonaActividadDto[];
+  empty: boolean;
+};
+
+export function mediana(valores: readonly number[]): number | null {
+  if (valores.length === 0) return null;
+  const v = [...valores].sort((a, b) => a - b);
+  const mitad = Math.floor(v.length / 2);
+  return v.length % 2 ? v[mitad]! : (v[mitad - 1]! + v[mitad]!) / 2;
+}
+
+/** Agrupa los turnos por responsable y por el total. */
+export function resumirTurnos(turnos: readonly TurnoDto[]) {
+  const vacio = () => ({ turnos: 0, equipo: 0, agente: 0, sin: 0, tiempos: [] as number[] });
+  const total = vacio();
+  const porPersona = new Map<string | null, ReturnType<typeof vacio>>();
+  for (const t of turnos) {
+    const p = porPersona.get(t.userId) ?? vacio();
+    for (const acc of [total, p]) {
+      acc.turnos += 1;
+      if (t.quien === "equipo") {
+        acc.equipo += 1;
+        if (t.respuestaSeg !== null) acc.tiempos.push(t.respuestaSeg);
+      } else if (t.quien === "agente") acc.agente += 1;
+      else acc.sin += 1;
+    }
+    porPersona.set(t.userId, p);
+  }
+  return { total, porPersona };
+}

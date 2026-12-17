@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 import type {
+  ActividadBlockDto,
   AdsBlockDto,
   BotBlockDto,
   HygieneBlockDto,
   SalesBlockDto,
 } from "@/lib/analytics";
+import { ActividadSection } from "./actividad-section";
 import { AdsSection } from "./ads-section";
 import { BotSection } from "./bot-section";
 import { HygieneSection } from "./hygiene-section";
@@ -80,6 +82,7 @@ export function ResultsClient({
   const [bot, setBot] = useState<Block<BotBlockDto>>(inicial);
   const [hygiene, setHygiene] = useState<Block<HygieneBlockDto>>(inicial);
   const [semana, setSemana] = useState<Block<RevisionSemanalDto>>(inicial);
+  const [actividad, setActividad] = useState<Block<ActividadBlockDto>>(inicial);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -87,6 +90,7 @@ export function ResultsClient({
     void cargar(`/api/analytics/sales?${q}`, setSales, ctl.signal);
     void cargar(`/api/analytics/ads?${q}`, setAds, ctl.signal);
     void cargar(`/api/analytics/bot?${q}`, setBot, ctl.signal);
+    void cargar(`/api/analytics/actividad?${q}`, setActividad, ctl.signal);
     return () => ctl.abort();
   }, [range]);
 
@@ -104,7 +108,7 @@ export function ResultsClient({
         <div className="min-w-0">
           <h2 className="text-[17px] font-bold tracking-tight">Resultados</h2>
           <p className="text-xs text-text-3">
-            Ventas, el trabajo del agente, de dónde llegan y qué se está cayendo.
+            Ventas, la actividad del equipo, el agente, de dónde llegan y qué se está cayendo.
           </p>
         </div>
         <RangePicker value={range} onChange={setRange} today={today} timezone={timezone} />
@@ -113,6 +117,7 @@ export function ResultsClient({
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-6">
         <SemanaSection {...semana} currency={currency} />
         <SalesSection {...sales} currency={currency} />
+        <ActividadSection {...actividad} currency={currency} />
         <AdsSection {...ads} />
         <BotSection {...bot} agenda={agenda} />
         <HygieneSection {...hygiene} currency={currency} />

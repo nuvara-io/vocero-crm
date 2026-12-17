@@ -66,9 +66,15 @@ type Resumen = {
   cerrado: boolean;
   filas: Fila[];
   sinAtribuir: Venta[];
-  porConfirmar: (Venta & { attributedUserId: string | null; attributedName: string | null })[];
+  porConfirmar: (Venta & {
+    attributedUserId: string | null;
+    attributedName: string | null;
+    createdBy: string | null;
+  })[];
   ivaBps: number;
   admin: boolean;
+  /** 099 — Admin, o miembro con el permiso «Confirma ventas». */
+  puedeConfirmar: boolean;
   equipo: { userId: string; name: string }[];
   yo: string;
 };
@@ -127,6 +133,7 @@ export function ComisionesClient({ mesActual }: { mesActual: string }) {
   }, [cargar]);
 
   const admin = datos?.admin ?? false;
+  const puedeConfirmar = datos?.puedeConfirmar ?? admin;
   const [registrando, setRegistrando] = useState(false);
 
   return (
@@ -202,11 +209,20 @@ export function ComisionesClient({ mesActual }: { mesActual: string }) {
             <p className="mb-3 text-[13px] text-text-3">
               {admin
                 ? "Ventas registradas a mano porque entraron por otro WhatsApp u otro canal. Solo cuentan cuando las confirmas."
-                : "Ventas que registraste a mano. Cuentan cuando las confirme quien administra."}
+                : puedeConfirmar
+                  ? "Ventas registradas a mano por el equipo. Revisa que el cliente sí pagó antes de confirmar; las tuyas las confirma otra persona."
+                  : "Ventas que registraste a mano. Cuentan cuando las confirme quien administra."}
             </p>
             <div className="space-y-2">
               {datos.porConfirmar.map((v) => (
-                <FilaPorConfirmar key={v.id} venta={v} admin={admin} onCambio={cargar} />
+                <FilaPorConfirmar
+                  key={v.id}
+                  venta={v}
+                  verQuien={puedeConfirmar}
+                  // 099 — Quien no administra nunca revisa una venta suya.
+                  revisa={admin || (puedeConfirmar && v.attributedUserId !== datos.yo && v.createdBy !== datos.yo)}
+                  onCambio={cargar}
+                />
               ))}
             </div>
           </Card>
@@ -619,11 +635,13 @@ function RegistrarVenta({
 
 function FilaPorConfirmar({
   venta,
-  admin,
+  verQuien,
+  revisa,
   onCambio,
 }: {
   venta: Resumen["porConfirmar"][number];
-  admin: boolean;
+  verQuien: boolean;
+  revisa: boolean;
   onCambio: () => Promise<void>;
 }) {
   const [rechazando, setRechazando] = useState(false);
@@ -647,14 +665,15 @@ function FilaPorConfirmar({
           <p className="text-xs text-text-3">
             {fecha(venta.paidAt)}
             {venta.channel && esCanal(venta.channel) ? ` · ${CANALES[venta.channel]}` : ""}
-            {admin && venta.attributedName ? ` · ${venta.attributedName}` : ""}
+            {verQuien && venta.attributedName ? ` · ${venta.attributedName}` : ""}
             {venta.customerEmail ? ` · ${venta.customerEmail}` : ""}
           </p>
           {venta.note && <p className="mt-0.5 text-xs text-text-2">{venta.note}</p>}
         </div>
         <div className="flex items-center gap-2">
           <span className="text-[13px] font-semibold tabular-nums">{pesos(venta.amountCents)}</span>
-          {admin && !rechazando && (
+          {!revisa && verQuien && <span className="text-xs text-text-3">La confirma otra persona</span>}
+          {revisa && !rechazando && (
             <>
               <Button size="sm" disabled={ocupado} onClick={() => void revisar("confirmar")}>
                 Confirmar

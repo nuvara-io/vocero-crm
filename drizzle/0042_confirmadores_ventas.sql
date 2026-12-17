@@ -1,0 +1,1 @@
+ALTER TABLE "commission_settings" ADD COLUMN "confirmadores" text[] DEFAULT '{}'::text[] NOT NULL;

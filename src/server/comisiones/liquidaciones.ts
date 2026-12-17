@@ -148,7 +148,7 @@ export async function primerMesAbierto(
 export async function resumenMes(
   organizationId: string,
   period: string,
-  opciones: { soloUserId?: string; ahora?: Date } = {}
+  opciones: { soloUserId?: string; ahora?: Date; todasPorConfirmar?: boolean } = {}
 ): Promise<ResumenMes> {
   const db = getDb();
   const tz = await businessTimezone(organizationId);
@@ -273,10 +273,14 @@ export async function resumenMes(
       ? []
       : ventas.filter((s) => !s.attributedUserId && cuenta(s)).map((s) => ventaDto(s, nombres)),
     porConfirmar: pendientes
-      .filter((s) => !opciones.soloUserId || s.attributedUserId === opciones.soloUserId)
+      // 099 — Quien confirma ventas ve todas las pendientes, no solo las suyas.
+      .filter(
+        (s) => !opciones.soloUserId || opciones.todasPorConfirmar || s.attributedUserId === opciones.soloUserId
+      )
       .map((s) => ({
         ...ventaDto(s, nombres),
         attributedUserId: s.attributedUserId,
+        createdBy: s.createdBy,
         attributedName: s.attributedUserId ? (nombres.get(s.attributedUserId)?.name ?? null) : null,
       })),
     ivaBps,

@@ -6,6 +6,7 @@ import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { businessTimezone } from "@/server/analytics/period";
 import { comisionesDisabledResponse, comisionesEnabled } from "@/server/comisiones/flag";
+import { puedeConfirmarVentas } from "@/server/comisiones/ajustes";
 import { resumenMes } from "@/server/comisiones/liquidaciones";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
 /**
  * 068 — El mes de comisiones. Quien configura ve a todo el equipo, la bandeja
  * «Sin atribuir» y la lista de personas para reasignar; un miembro, solo lo
- * suyo.
+ * suyo (099: más las ventas por confirmar si tiene ese permiso).
  */
 export const GET = withAuth(async (session, req: Request) => {
   if (!comisionesEnabled()) return comisionesDisabledResponse();
@@ -24,8 +25,10 @@ export const GET = withAuth(async (session, req: Request) => {
   const periodo = pedido ?? periodoDe(new Date(), tz);
   if (!esPeriodo(periodo)) return apiError(422, "invalid_period", "Usa el formato AAAA-MM");
 
+  const puedeConfirmar = await puedeConfirmarVentas(session.organizationId, session.userId, admin);
   const resumen = await resumenMes(session.organizationId, periodo, {
     soloUserId: admin ? undefined : session.userId,
+    todasPorConfirmar: puedeConfirmar,
   });
   const equipo = admin
     ? await getDb()
@@ -34,5 +37,5 @@ export const GET = withAuth(async (session, req: Request) => {
         .innerJoin(schema.user, eq(schema.member.userId, schema.user.id))
         .where(scoped(schema.member.organizationId, session.organizationId))
     : [];
-  return Response.json({ ...resumen, admin, equipo, yo: session.userId });
+  return Response.json({ ...resumen, admin, puedeConfirmar, equipo, yo: session.userId });
 });

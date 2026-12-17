@@ -295,6 +295,13 @@
       "when": 1797463239866,
       "tag": "0041_stickers",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797512278844,
+      "tag": "0042_confirmadores_ventas",
+      "breakpoints": true
     }
   ]
 }

@@ -392,13 +392,26 @@ export async function registrarVentaManual(
   return { ok: true, id };
 }
 
-/** 069 — Un admin confirma o rechaza una venta registrada a mano. */
+/** 099 — A su nombre o registrada por esa persona. */
+export function esVentaPropia(
+  venta: { attributedUserId: string | null; createdBy: string | null },
+  userId: string
+): boolean {
+  return venta.attributedUserId === userId || venta.createdBy === userId;
+}
+
+/**
+ * 069 — Un admin confirma o rechaza una venta registrada a mano. 099 — También
+ * quien tenga el permiso «Confirma ventas», pero nunca una venta suya (a su
+ * nombre o registrada por esa persona).
+ */
 export async function revisarVentaManual(
   organizationId: string,
   actorUserId: string,
   saleId: string,
   accion: "confirmar" | "rechazar",
-  nota: string | null
+  nota: string | null,
+  opciones: { admin: boolean } = { admin: true }
 ): Promise<AccionResultado> {
   const db = getDb();
   const rows = await db
@@ -412,6 +425,9 @@ export async function revisarVentaManual(
   }
   if (venta.status !== "por_confirmar") {
     return { ok: false, status: 409, code: "ya_revisada", message: "Esa venta ya se revisó" };
+  }
+  if (!opciones.admin && esVentaPropia(venta, actorUserId)) {
+    return { ok: false, status: 403, code: "venta_propia", message: "Una venta tuya la confirma otra persona" };
   }
   if (accion === "rechazar" && !nota?.trim()) {
     return { ok: false, status: 422, code: "motivo", message: "Escribe por qué se rechaza" };

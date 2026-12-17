@@ -24,6 +24,7 @@ type Persona = {
   userId: string;
   name: string;
   email: string;
+  role: string;
   vigente: Version | null;
   versiones: Version[];
 };
@@ -69,6 +70,7 @@ export function CondicionesComerciales() {
       </CardHeader>
       <CardContent className="space-y-2">
         <IvaIncluido />
+        <QuienConfirma personas={personas} />
         {personas.map((p) =>
           editando === p.userId ? (
             <Editor
@@ -251,6 +253,66 @@ function Editor({
           Cancelar
         </Button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * 099 — Quién confirma las ventas registradas a mano, además de quien
+ * administra. Nadie confirma una venta suya: esas las revisa otra persona.
+ */
+function QuienConfirma({ personas }: { personas: Persona[] }) {
+  const [lista, setLista] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const miembros = personas.filter((p) => p.role !== "owner" && p.role !== "admin");
+
+  useEffect(() => {
+    void (async () => {
+      const res = await fetch("/api/comisiones/ajustes").catch(() => null);
+      if (!res?.ok) return;
+      const data = (await res.json()) as { confirmadores?: string[] };
+      setLista(data.confirmadores ?? []);
+    })();
+  }, []);
+
+  if (lista === null || miembros.length === 0) return null;
+
+  async function cambiar(userId: string, si: boolean) {
+    const nueva = si ? [...(lista ?? []), userId] : (lista ?? []).filter((u) => u !== userId);
+    setOcupado(true);
+    setError(null);
+    const res = await fetch("/api/comisiones/ajustes", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ confirmadores: nueva }),
+    }).catch(() => null);
+    setOcupado(false);
+    if (res?.ok) setLista(nueva);
+    else setError("No se pudo guardar. Intenta de nuevo.");
+  }
+
+  return (
+    <div className="rounded-lg border bg-subtle px-4 py-3">
+      <p className="text-sm font-medium">Quién confirma ventas</p>
+      <p className="mt-0.5 text-xs text-text-3">
+        Además de quien administra. Confirma o rechaza las ventas registradas a mano por el equipo; las suyas las
+        revisa otra persona.
+      </p>
+      <div className="mt-2 space-y-1.5">
+        {miembros.map((p) => (
+          <div key={p.userId} className="flex items-center justify-between gap-3">
+            <span className="truncate text-sm">{p.name}</span>
+            <Switch
+              checked={lista.includes(p.userId)}
+              disabled={ocupado}
+              onCheckedChange={(si) => void cambiar(p.userId, si)}
+              label={`${p.name} confirma ventas`}
+            />
+          </div>
+        ))}
+      </div>
+      {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
     </div>
   );
 }

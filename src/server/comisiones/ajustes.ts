@@ -26,3 +26,38 @@ export async function guardarIvaBps(organizationId: string, actorUserId: string,
       set: { ivaBps, updatedBy: actorUserId, updatedAt: new Date() },
     });
 }
+
+/** 099 — Quiénes (userId) confirman ventas manuales sin ser administradores. */
+export async function confirmadoresDe(organizationId: string): Promise<string[]> {
+  const rows = await getDb()
+    .select({ confirmadores: schema.commissionSettings.confirmadores })
+    .from(schema.commissionSettings)
+    .where(scoped(schema.commissionSettings.organizationId, organizationId))
+    .limit(1);
+  return rows[0]?.confirmadores ?? [];
+}
+
+/** Quien administra siempre confirma; un miembro, solo si está en la lista. */
+export async function puedeConfirmarVentas(
+  organizationId: string,
+  userId: string,
+  admin: boolean
+): Promise<boolean> {
+  if (admin) return true;
+  return (await confirmadoresDe(organizationId)).includes(userId);
+}
+
+export async function guardarConfirmadores(
+  organizationId: string,
+  actorUserId: string,
+  confirmadores: string[]
+): Promise<void> {
+  const unicos = [...new Set(confirmadores)];
+  await getDb()
+    .insert(schema.commissionSettings)
+    .values({ organizationId, confirmadores: unicos, updatedBy: actorUserId, updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: schema.commissionSettings.organizationId,
+      set: { confirmadores: unicos, updatedBy: actorUserId, updatedAt: new Date() },
+    });
+}
