@@ -1472,6 +1472,33 @@ export const quickReply = pgTable(
 );
 
 /* ============================================================
+ * 098 — Stickers del equipo
+ * ============================================================ */
+
+/**
+ * La biblioteca de stickers de la organización: cada uno apunta a un adjunto
+ * webp 512×512 (máx. 100 KB) que sale por WhatsApp como sticker.
+ */
+export const sticker = pgTable(
+  "sticker",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    mediaAssetId: text("media_asset_id")
+      .notNull()
+      .references(() => mediaAsset.id, { onDelete: "cascade" }),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("sticker_org_idx").on(t.organizationId, t.createdAt),
+    uniqueIndex("sticker_org_asset_uq").on(t.organizationId, t.mediaAssetId),
+  ]
+);
+
+/* ============================================================
  * 050 — Notas internas en el hilo
  * ============================================================ */
 

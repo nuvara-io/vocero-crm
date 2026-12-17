@@ -63,8 +63,34 @@ type ContactPayload = {
   phone?: string;
 };
 
+/** 098 — Guarda en la biblioteca del equipo un sticker del chat. */
+function GuardarSticker({ assetId }: { assetId: string }) {
+  const [estado, setEstado] = useState<"listo" | "guardando" | "guardado" | string>("listo");
+  if (estado === "guardado") return <span className="text-[11px] text-text-3">Guardado en stickers</span>;
+  return (
+    <button
+      type="button"
+      disabled={estado === "guardando"}
+      onClick={async () => {
+        setEstado("guardando");
+        const res = await fetch("/api/stickers", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ assetId }),
+        }).catch(() => null);
+        if (res?.ok) return setEstado("guardado");
+        const j = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
+        setEstado(j?.error?.message ?? "No se pudo guardar");
+      }}
+      className="text-[11px] font-medium text-brand-ink underline-offset-2 hover:underline disabled:opacity-50"
+    >
+      {estado === "listo" || estado === "guardando" ? "Guardar en stickers" : estado}
+    </button>
+  );
+}
+
 /** 008 — Previsualización del adjunto de un mensaje, por tipo. */
-function MediaBlock({ media }: { media: MessageMediaDto }) {
+function MediaBlock({ media, entrante = false }: { media: MessageMediaDto; entrante?: boolean }) {
   const src = `/api/media/${media.assetId}`;
 
   if (media.kind === "location") {
@@ -140,7 +166,16 @@ function MediaBlock({ media }: { media: MessageMediaDto }) {
     );
   }
 
-  if (media.kind === "image" || media.kind === "sticker") {
+  if (media.kind === "sticker") {
+    return (
+      <span className="flex flex-col items-start gap-1">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt="Sticker" className="h-32 w-32 object-contain" loading="lazy" />
+        {entrante && <GuardarSticker assetId={media.assetId} />}
+      </span>
+    );
+  }
+  if (media.kind === "image") {
     return (
       <a href={src} target="_blank" rel="noreferrer noopener" title="Ver completa">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -559,7 +594,7 @@ export function MessageThread({
                 )}
                 {m.media ? (
                   <span className="block">
-                    <MediaBlock media={m.media} />
+                    <MediaBlock media={m.media} entrante={!out} />
                     {m.media.caption && (
                       <span className="mt-1 block whitespace-pre-wrap break-words">
                         <LinkedText text={m.media.caption} />

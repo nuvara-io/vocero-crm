@@ -549,6 +549,8 @@ export async function sendMediaMessage(input: {
   replyToMessageId?: string;
   /** 044: grabado en el compositor; sale como nota de voz si es Ogg/Opus. */
   voz?: boolean;
+  /** 098: un WebP 512×512 de la biblioteca; sale como sticker de WhatsApp. */
+  sticker?: boolean;
 }): Promise<SendResult> {
   // 044: un WebM grabado se pasa a Ogg antes de validar (WhatsApp no acepta WebM).
   const audio = input.file.mimeType.startsWith("audio/")
@@ -556,7 +558,9 @@ export async function sendMediaMessage(input: {
     : { file: input.file, voice: false };
   const file = audio.file;
   // Validación previa (FR-007): tipo y tamaño antes de tocar disco o red.
-  const kind = validateOutgoing(file.mimeType, file.data.byteLength);
+  const validado = validateOutgoing(file.mimeType, file.data.byteLength);
+  const kind: typeof validado | "sticker" =
+    input.sticker && validado === "image" && file.mimeType === "image/webp" ? "sticker" : validado;
 
   const target = await prepareSend(input.conversationId, input.organizationId);
   const { credentials } = target;
@@ -601,7 +605,7 @@ export async function sendMediaMessage(input: {
       .where(eq(schema.mediaAsset.id, assetId));
 
     const mediaPayload: Record<string, unknown> = { id: waMediaId };
-    if (input.caption && kind !== "audio") mediaPayload.caption = input.caption;
+    if (input.caption && kind !== "audio" && kind !== "sticker") mediaPayload.caption = input.caption;
     if (kind === "audio" && audio.voice) mediaPayload.voice = true;
     if (kind === "document" && file.fileName) {
       mediaPayload.filename = file.fileName;

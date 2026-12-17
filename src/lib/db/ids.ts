@@ -39,6 +39,8 @@ const prefixes = {
   webhookEvent: "whe",
   // 049 — respuestas rápidas
   quickReply: "qr",
+  // 098 — stickers del equipo
+  sticker: "stk",
   // 050 — notas internas del hilo
   conversationNote: "nota",
   // 068 — comisiones

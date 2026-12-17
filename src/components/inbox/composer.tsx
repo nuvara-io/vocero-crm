@@ -34,6 +34,7 @@ import { QuoteBlock } from "./quote-block";
 import { TemplateSender } from "./template-sender";
 import { validarImagenAdjunta } from "@/lib/imagen-adjunta";
 import { EmojiPicker } from "./emoji-picker";
+import { StickerPicker } from "./sticker-picker";
 import { insertAtSelection } from "@/lib/emojis";
 import { VoiceRecorder, type NotaGrabada } from "./voice-recorder";
 import { QuickReplyMenu } from "./quick-reply-menu";
@@ -427,6 +428,25 @@ export function Composer({
     }
   }
 
+  /** 098 — Un sticker de la biblioteca sale de una, sin pasar por el campo. */
+  async function enviarSticker(stickerId: string): Promise<string | null> {
+    if (mediaSending.current) return "Ya se está enviando un adjunto.";
+    mediaSending.current = true;
+    setSending(true);
+    setError(null);
+    const err = await apiSend(`/api/conversations/${conversation.id}/messages/sticker`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ stickerId, replyToMessageId: replyTo?.id }),
+    });
+    setSending(false);
+    mediaSending.current = false;
+    if (err) return err;
+    onReplyChange?.(null);
+    onSent();
+    return null;
+  }
+
   /** 044 — La nota grabada sale por el mismo envío de adjuntos, marcada como voz. */
   async function enviarNota(nota: NotaGrabada): Promise<string | null> {
     if (mediaSending.current) return "Ya se está enviando un adjunto.";
@@ -776,6 +796,10 @@ export function Composer({
           />
         )}
         <EmojiPicker disabled={sending} onSelect={insertEmoji} />
+        {/* 098 — Stickers: solo WhatsApp los manda como sticker. */}
+        {conversation.composer.media && conversation.channel === "whatsapp" && !file && (
+          <StickerPicker disabled={sending} onSend={enviarSticker} />
+        )}
         {/* 028: solo lo que el canal puede mandar; en las redes, la caja sola.
             045: ubicación y contacto ya no se ofrecen (el servidor los sigue
             sabiendo enviar, para un cerebro conectado). */}
