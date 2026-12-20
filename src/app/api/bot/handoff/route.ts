@@ -4,7 +4,8 @@ import { getDb, schema } from "@/lib/db";
 import { apiError, parseBody } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { publish } from "@/server/events/bus";
-import { toHandoffReason } from "@/server/bot/handoff";
+import { agenteSigueACargo, toHandoffReason } from "@/server/bot/handoff";
+import { enHorarioDelEquipo } from "@/server/dispatch/encolar";
 
 export const dynamic = "force-dynamic";
 
@@ -54,13 +55,20 @@ export async function POST(req: Request) {
   const conv = rows[0];
   if (!conv) return apiError(404, "not_found", "Conversación no encontrada");
 
+  const reason = toHandoffReason(body.data.reason);
+  // 100 — Fuera de horario no hay persona que lo tome: el agente sigue a cargo.
+  if (!conv.handoffAt && agenteSigueACargo(reason, await enHorarioDelEquipo(organizationId))) {
+    console.warn(`[handoff] ${conv.id}: traspaso por error fuera de horario — el agente sigue a cargo`);
+    return Response.json({ ok: true, agenteSigue: true });
+  }
+
   if (!conv.handoffAt) {
     await db
       .update(schema.conversation)
       .set({
         aiEnabled: false,
         handoffAt: new Date(),
-        handoffReason: toHandoffReason(body.data.reason),
+        handoffReason: reason,
         updatedAt: new Date(),
       })
       .where(eq(schema.conversation.id, conv.id));

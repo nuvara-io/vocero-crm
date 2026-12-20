@@ -6,6 +6,7 @@ import { diasCerrados } from "@/lib/festivos";
 import { atiendeElEquipo, relojEn } from "@/lib/horario-agente";
 import { getSettings } from "@/server/agenda/settings";
 import { ajustesCrm } from "@/server/crm-ajustes";
+import { agenteSigueACargo } from "@/server/bot/handoff";
 
 /**
  * 021 — El enganche de la ingesta: un mensaje entrante real ya está en la
@@ -30,6 +31,7 @@ export async function despacharAlCerebro(
       .select({
         aiEnabled: schema.conversation.aiEnabled,
         handoffAt: schema.conversation.handoffAt,
+        handoffReason: schema.conversation.handoffReason,
         isTest: schema.conversation.isTest,
       })
       .from(schema.conversation)
@@ -47,7 +49,24 @@ export async function despacharAlCerebro(
     // cualquier cerebro sin tener que acordarse. El Laboratorio no pasa por la
     // ingesta, pero una conversación de prueba no sale del CRM por ningún
     // camino.
-    if (!conv.aiEnabled || conv.handoffAt || conv.isTest) return;
+    if (conv.isTest) return;
+    // 100 — Un chat que el agente soltó por error vuelve a él cuando el cliente
+    // escribe fuera del horario del equipo: no hay persona que lo atienda.
+    if (conv.handoffAt && agenteSigueACargo(conv.handoffReason, await enHorarioDelEquipo(organizationId))) {
+      await getDb()
+        .update(schema.conversation)
+        .set({ aiEnabled: true, handoffAt: null, handoffReason: null, updatedAt: new Date() })
+        .where(
+          and(
+            eq(schema.conversation.id, conversationId),
+            eq(schema.conversation.organizationId, organizationId),
+            eq(schema.conversation.handoffReason, "error")
+          )
+        );
+      conv.aiEnabled = true;
+      conv.handoffAt = null;
+    }
+    if (!conv.aiEnabled || conv.handoffAt) return;
 
     const [perfil] = await getDb()
       .select({ enabled: schema.agentProfile.enabled })
