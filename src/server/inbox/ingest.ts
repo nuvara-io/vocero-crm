@@ -28,6 +28,7 @@ import { onLeadActivity } from "@/server/inbox/lead-activity";
 import { alRecibirDeProspecto } from "@/server/prospeccion";
 import { despachoActivo } from "@/server/brains/config";
 import { despacharAlCerebro } from "@/server/dispatch/encolar";
+import { cierreDelEquipo, contestarAudioEnCierre } from "@/server/agenda/cierre";
 import { esAudioEntrante } from "@/lib/audio-entrante";
 import {
   aCitaDto,
@@ -539,6 +540,10 @@ export async function ingestInboundMessage(input: {
     return;
   }
 
+  const cierre = await cierreDelEquipo(organizationId).catch(() => null);
+  // 101 — En un cierre, lo que el agente anotó para el regreso no se pierde
+  // porque el cliente siga escribiendo.
+  const conservar = sql`(${cierre !== null} and ${schema.conversation.aiEnabled} and ${schema.conversation.handoffAt} is null and ${schema.conversation.snoozedUntil} > now())`;
   await db
     .update(schema.conversation)
     .set({
@@ -546,8 +551,8 @@ export async function ingestInboundMessage(input: {
       lastMessageAt: waTimestamp,
       unreadCount: sql`${schema.conversation.unreadCount} + 1`,
       // 095 — Si escribe, lo pospuesto vuelve a «Te toca».
-      snoozedUntil: null,
-      nextStep: null,
+      snoozedUntil: sql`case when ${conservar} then ${schema.conversation.snoozedUntil} end`,
+      nextStep: sql`case when ${conservar} then ${schema.conversation.nextStep} end`,
       updatedAt: new Date(),
     })
     .where(eq(schema.conversation.id, conversation.id));
@@ -597,6 +602,8 @@ export async function ingestInboundMessage(input: {
   // «escríbemelo». Se pausa la IA (motivo «audio») y lo contesta una persona;
   // queda en «Contestar ahora» por el no leído de arriba.
   if (esAudioEntrante(input.type, input.media)) {
+    // 101 — En un cierre no hay quien lo oiga: el agente pide que lo escriban.
+    if (cierre && despachoActivo() && (await contestarAudioEnCierre(organizationId, conversation.id, cierre))) return;
     await db
       .update(schema.conversation)
       .set({ aiEnabled: false, handoffAt: new Date(), handoffReason: "audio", updatedAt: new Date() })

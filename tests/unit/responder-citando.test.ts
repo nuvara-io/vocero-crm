@@ -62,6 +62,10 @@ vi.mock("@/server/inbox/lead-activity", () => ({
   onLeadActivity: vi.fn(async () => {}),
 }));
 vi.mock("@/server/brains/config", () => ({ despachoActivo: () => false }));
+vi.mock("@/server/agenda/cierre", () => ({
+  cierreDelEquipo: vi.fn(async () => null),
+  contestarAudioEnCierre: vi.fn(async () => false),
+}));
 vi.mock("@/server/dispatch/encolar", () => ({
   despacharAlCerebro: vi.fn(async () => {}),
 }));

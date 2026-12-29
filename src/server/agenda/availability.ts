@@ -15,6 +15,7 @@ import {
 } from "@/lib/time/slots";
 import { getSettings, type CalendarSettings } from "@/server/agenda/settings";
 import { diasCerrados } from "@/lib/festivos";
+import { sumarDiasAbiertos } from "@/lib/cierre";
 
 /**
  * 015 — Motor de disponibilidad:
@@ -84,6 +85,14 @@ export function filterFreeSlots(
     .map((c) => ({ ...c, label: labelInTz(c.startUtc, opts.timezone) }));
 }
 
+/** 101 — Festivos y fechas cerradas de aquí en adelante, para contar solo días abiertos. */
+export function cerradosDesde(settings: CalendarSettings, desdeISO: string): Set<string> {
+  return diasCerrados(desdeISO, addDaysISO(desdeISO, 180), {
+    pais: settings.holidayCountry ?? null,
+    cerradas: settings.closedDates ?? [],
+  });
+}
+
 export async function computeAvailability(
   organizationId: string,
   opts?: {
@@ -99,7 +108,7 @@ export async function computeAvailability(
   const tz = settings.timezone;
 
   const from = opts?.fromISO ?? todayInTz(now, tz);
-  const to = opts?.toISO ?? addDaysISO(from, settings.maxDaysAhead);
+  const to = opts?.toISO ?? sumarDiasAbiertos(from, settings.maxDaysAhead, cerradosDesde(settings, from));
 
   const candidates = buildCandidateSlots(settings, from, to);
   if (candidates.length === 0) return [];

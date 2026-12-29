@@ -5,9 +5,17 @@ import { apiError, parseBody } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { publish } from "@/server/events/bus";
 import { agenteSigueACargo, toHandoffReason } from "@/server/bot/handoff";
+import { anotarParaElRegreso, cierreDelEquipo } from "@/server/agenda/cierre";
 import { enHorarioDelEquipo } from "@/server/dispatch/encolar";
 
 export const dynamic = "force-dynamic";
+
+const NOTA_CIERRE: Record<string, string> = {
+  cliente: "Pidió hablar con una persona durante el descanso del equipo.",
+  modelo: "El agente dejó este chat para una persona durante el descanso del equipo.",
+  error: "El agente tuvo un problema en este chat durante el descanso del equipo: revisa si quedó algo sin contestar.",
+  ventana: "Quedó un mensaje sin entregar durante el descanso del equipo.",
+};
 
 const bodySchema = z.object({
   conversationId: z.string().min(1),
@@ -56,6 +64,13 @@ export async function POST(req: Request) {
   if (!conv) return apiError(404, "not_found", "Conversación no encontrada");
 
   const reason = toHandoffReason(body.data.reason);
+  // 101 — En un cierre no hay equipo por varios días: el agente sigue a cargo y
+  // el chat queda anotado para el regreso. La hostilidad sí lo retira.
+  const cierre = conv.handoffAt || reason === "hostilidad" ? null : await cierreDelEquipo(organizationId).catch(() => null);
+  if (cierre) {
+    await anotarParaElRegreso(organizationId, conv.id, NOTA_CIERRE[reason] ?? NOTA_CIERRE.modelo!, cierre);
+    return Response.json({ ok: true, agenteSigue: true });
+  }
   // 100 — Fuera de horario no hay persona que lo tome: el agente sigue a cargo.
   if (!conv.handoffAt && agenteSigueACargo(reason, await enHorarioDelEquipo(organizationId))) {
     console.warn(`[handoff] ${conv.id}: traspaso por error fuera de horario — el agente sigue a cargo`);

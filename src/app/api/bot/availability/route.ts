@@ -4,9 +4,11 @@ import { apiError } from "@/lib/api";
 import { scoped } from "@/lib/db/tenant";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { agendaDisabledResponse, agendaEnabled } from "@/server/agenda/flag";
-import { addDaysISO, todayInTz } from "@/lib/time/slots";
+import { sumarDiasAbiertos } from "@/lib/cierre";
+import { todayInTz } from "@/lib/time/slots";
 import {
   buildCandidateSlots,
+  cerradosDesde,
   computeAvailability,
 } from "@/server/agenda/availability";
 import { getSettings } from "@/server/agenda/settings";
@@ -101,8 +103,9 @@ export async function GET(req: Request) {
   const now = new Date();
   const hoy = todayInTz(now, settings.timezone);
   // Un día fuera de lo agendable ni se calcula: no hay nada que buscar.
+  const cerrados = cerradosDesde(settings, hoy);
   const dentro =
-    !date || (date >= hoy && date <= addDaysISO(hoy, settings.maxDaysAhead));
+    !date || (date >= hoy && date <= sumarDiasAbiertos(hoy, settings.maxDaysAhead, cerrados));
   const todos = dentro
     ? await computeAvailability(organizationId, {
         settings,
@@ -115,6 +118,7 @@ export async function GET(req: Request) {
     timezone: settings.timezone,
     now,
     maxDaysAhead: settings.maxDaysAhead,
+    cerrados,
     limit,
     perDay,
     days,

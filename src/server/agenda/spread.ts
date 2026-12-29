@@ -1,9 +1,9 @@
 import {
-  addDaysISO,
   dayIsoInTz,
   dayLabelInTz,
   timeInTz,
 } from "@/lib/time/slots";
+import { sumarDiasAbiertos } from "@/lib/cierre";
 import type { AvailableSlot } from "@/server/agenda/availability";
 
 /**
@@ -96,7 +96,7 @@ export type ConsultaDeHuecos = {
    * es que no tenga agenda. Con `date`, es ese mismo día.
    */
   coveredUntil: string | null;
-  /** Último día que se puede agendar (hoy + `maxDaysAhead`). */
+  /** Último día que se puede agendar (hoy + `maxDaysAhead` días abiertos). */
   horizonEnd: string;
   /** En el reparto, cuántas horas por día como máximo. null con `date`. */
   perDay: number | null;
@@ -139,11 +139,14 @@ export function armarHuecos(input: {
   /** Ventana del reparto en días, hoy incluido. Sin ella, todo el horizonte. */
   days?: number;
   date?: string | null;
+  /** 101 — Días cerrados: no gastan el horizonte ni la ventana. */
+  cerrados?: ReadonlySet<string>;
   candidatosDelDia?: number;
 }): { slots: SpreadSlot[]; query: ConsultaDeHuecos } {
   const { timezone, now } = input;
   const hoy = dayIsoInTz(now, timezone);
-  const horizonEnd = addDaysISO(hoy, input.maxDaysAhead);
+  const cerrados = input.cerrados ?? new Set<string>();
+  const horizonEnd = sumarDiasAbiertos(hoy, input.maxDaysAhead, cerrados);
   const diaDe = (s: AvailableSlot) => dayIsoInTz(new Date(s.startUtc), timezone);
 
   if (input.date) {
@@ -180,7 +183,7 @@ export function armarHuecos(input: {
   // La ventana se aplica ANTES del reparto: da los mismos huecos que repartir
   // y luego recortar (los días van en orden), y así se sabe qué se revisó.
   const finDeVentana =
-    input.days === undefined ? horizonEnd : addDaysISO(hoy, input.days - 1);
+    input.days === undefined ? horizonEnd : sumarDiasAbiertos(hoy, input.days - 1, cerrados);
   const ventanaHasta = finDeVentana < horizonEnd ? finDeVentana : horizonEnd;
   const slots = spreadByDay(
     input.todos.filter((s) => {
